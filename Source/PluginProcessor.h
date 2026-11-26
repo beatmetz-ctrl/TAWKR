@@ -83,10 +83,10 @@ private:
     // rates
     double hostSr = 44100.0, intSr = 16000.0;
     int decim = 3, phase = 0;
-    float prevOut = 0.f, curOut = 0.f;
+    float outHist[4] = {};   // recent internal outputs, newest at [0] (for cubic interpolation)
 
-    // host-rate anti-alias / anti-image filters (4th order Butterworth as 2 biquads)
-    Biquad lpV[2], lpC[2], lpO[2];
+    // host-rate anti-alias / anti-image filters (Butterworth)
+    Biquad lpV[2], lpC[2], lpO[3];
 
     // internal-rate tone shaping
     Biquad peak, shelf;

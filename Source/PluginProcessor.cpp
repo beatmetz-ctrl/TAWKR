@@ -113,7 +113,7 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
     decim = juce::jmax (1, (int) std::lround (sampleRate / 16000.0));
     intSr = sampleRate / (double) decim;
     phase = 0;
-    prevOut = curOut = 0.f;
+    std::fill (std::begin (outHist), std::end (outHist), 0.f);
 
     // analysis: 20 ms window, 10 ms hop (coefficients are refreshed every 10 ms)
     winLen  = juce::jmax (32, (int) std::lround (0.020 * intSr));
@@ -141,14 +141,22 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
     uSm     = (float) (1.0 - std::exp (-1.0 / (0.004 * intSr)));
     envCoef = (float) (1.0 - std::exp (-1.0 / (0.030 * intSr)));
 
-    // 4th order Butterworth around the internal Nyquist (host-rate filters)
+    // anti-alias filters around the internal Nyquist (4th order Butterworth)
     const double fc = juce::jmin (7000.0, 0.45 * intSr);
-    for (auto* arr : { lpV, lpC, lpO })
+    for (auto* arr : { lpV, lpC })
     {
         arr[0].setLowpass (hostSr, fc, 0.5412);
         arr[1].setLowpass (hostSr, fc, 1.3066);
         arr[0].reset();
         arr[1].reset();
+    }
+
+    // anti-image filter after upsampling: 6th order Butterworth (steeper, clearer top end)
+    const double q6[3] = { 0.5176, 0.7071, 1.9319 };
+    for (int i = 0; i < 3; ++i)
+    {
+        lpO[i].setLowpass (hostSr, fc, q6[i]);
+        lpO[i].reset();
     }
 
     peak.reset();
@@ -409,13 +417,20 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         if (++phase >= decim)
         {
             phase = 0;
-            prevOut = curOut;
-            curOut = step (vf, cf);
+            outHist[3] = outHist[2];
+            outHist[2] = outHist[1];
+            outHist[1] = outHist[0];
+            outHist[0] = step (vf, cf);
         }
 
-        // linear interpolation back to the host rate + image filter
-        float y = prevOut + (curOut - prevOut) * ((float) phase / (float) decim);
-        y = lpO[1].process (lpO[0].process (y));
+        // Catmull-Rom (cubic) interpolation back to the host rate + image filter
+        const float t = (float) phase / (float) decim;
+        const float p0 = outHist[2], p1 = outHist[1], p2 = outHist[0], p3 = outHist[3];
+        float y = 0.5f * ((2.0f * p1)
+                + t * ((p2 - p0)
+                    + t * ((2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3)
+                        + t * ((3.0f * (p1 - p2)) + (p3 - p0)))));
+        y = lpO[2].process (lpO[1].process (lpO[0].process (y)));
         y *= outGain.getNextValue();
 
         for (int ch = 0; ch < numOut; ++ch)
