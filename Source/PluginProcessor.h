@@ -41,6 +41,10 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
+    // live read-outs for the GUI
+    std::atomic<float> pitchHz { 0.f };      // detected pitch (Hz), 0 = unvoiced
+    std::atomic<float> voiceLevel { 0.f };   // voice input level (dB)
+
 private:
     static constexpr int kMaxOrder = 16;
 
@@ -74,6 +78,7 @@ private:
 
     void applyMode (int mode);
     void analyse();
+    float detectPitch();                       // normalised ACF pitch confidence, 0..1
     float step (float voice, float carrier);   // runs at the internal (~16 kHz) rate
     float rand01() noexcept;
 
@@ -108,6 +113,12 @@ private:
     float preEmph = 0.9f, voicePrev = 0.f, deemPrev = 0.f;
     int lastMode = -1;
 
+    // pitch detection (normalised autocorrelation over a longer window)
+    int pWinLen = 480, pMaxLag = 267, pMinLag = 40, pWpos = 0;
+    std::vector<float> pRing, pBuf, pAcf, pFade;
+    std::vector<double> pCum;
+    float pitchHzSm = 0.f;
+
     // synthesis state
     float kCur[kMaxOrder + 1] {}, kTgt[kMaxOrder + 1] {}, bState[kMaxOrder + 1] {};
     float gainCur = 0.f, gainTgt = 0.f, uCur = 0.f, uTgt = 0.f, envC = 0.f;
@@ -118,6 +129,7 @@ private:
     float sens = 0.5f, gateDb = -60.f, noiseGain = 1.f, driveAmt = 0.f, sibAmt = 0.35f;
     bool hardware = false;
 
+    float vRms = 0.f, vRmsCoef = 0.f;
     uint32_t rngN = 22222u, rngD = 777u;
     juce::SmoothedValue<float> outGain;
 

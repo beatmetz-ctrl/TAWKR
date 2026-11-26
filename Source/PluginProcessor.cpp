@@ -181,6 +181,23 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
     sibDpos = 0;
     sibDlen = juce::jlimit (0, 63, decim);
 
+    // pitch detection: ~32 ms window, lags for 55..400 Hz
+    pMinLag = juce::jmax (8, (int) std::lround (intSr / 400.0));
+    pMaxLag = juce::jmax (pMinLag + 8, (int) std::lround (intSr / 55.0));
+    pWinLen = juce::jmax (pMaxLag + 64, (int) std::lround (0.032 * intSr));
+    pWpos   = 0;
+    pRing.assign ((size_t) pWinLen + pMaxLag + 16, 0.f);
+    pBuf.assign ((size_t) pWinLen + pMaxLag + 16, 0.f);
+    pCum.assign ((size_t) pWinLen + pMaxLag + 2, 0.0);
+    pAcf.assign ((size_t) pMaxLag + 2, 0.f);
+    pFade.resize (64);
+    for (int i = 0; i < 64; ++i)
+        pFade[(size_t) i] = 0.5f - 0.5f * (float) std::cos (kPi * (double) i / 63.0);
+    pitchHzSm = 0.f;
+    pitchHz.store (0.f);
+    vRms = 0.f;
+    vRmsCoef = (float) (1.0 - std::exp (-1.0 / (0.150 * hostSr)));
+
     peak.reset();
     shelf.reset();
 
@@ -262,8 +279,12 @@ void TalkerAudioProcessor::analyse()
     const float uZ   = ramp (zcr, 0.18f, 0.38f);          // many zero crossings -> noisy
     const float uR   = ramp (0.7f - r1n, 0.0f, 0.5f);     // low lag-1 correlation -> noisy
     const float score = 0.5f * (uZ + uR);
-    const float thr  = 0.9f - 0.6f * sens;
-    uTgt = ramp (score, thr - 0.15f, thr + 0.15f);
+
+    // pitch confidence is the primary voiced/unvoiced cue (only when audible)
+    const float conf  = (dB > gateDb - 18.0f) ? detectPitch() : 0.f;
+    const float thr   = 0.9f - 0.6f * sens;
+    const float confV = ramp (conf, thr - 0.10f, thr + 0.10f);
+    uTgt = juce::jlimit (0.0f, 1.0f, 0.35f * score + 0.65f * (1.0f - confV));
 
     const float gate = ramp (dB, gateDb - 6.f, gateDb);
 
@@ -313,6 +334,72 @@ void TalkerAudioProcessor::analyse()
 }
 
 //==============================================================================
+// Pitch detection: normalised autocorrelation (NCCF) over a ~32 ms window.
+// Returns the confidence (0..1, 1 = strongly periodic) and stores the
+// smoothed pitch in Hz for the GUI.
+//==============================================================================
+float TalkerAudioProcessor::detectPitch()
+{
+    const int N = pWinLen;
+    const int total = N + pMaxLag;
+    const int ringSize = (int) pRing.size();
+
+    // most recent `total` samples, oldest first, with short edge fades
+    for (int i = 0; i < total; ++i)
+    {
+        const int idx = (pWpos - total + i + ringSize) % ringSize;
+        float x = pRing[(size_t) idx];
+        if (i < 64)          x *= pFade[(size_t) i];
+        if (i >= total - 64) x *= pFade[(size_t) (total - 1 - i)];
+        pBuf[(size_t) i] = x;
+    }
+
+    // cumulative energy for the normalisation
+    pCum[0] = 0.0;
+    for (int i = 0; i < total; ++i)
+        pCum[(size_t) (i + 1)] = pCum[(size_t) i] + (double) pBuf[(size_t) i] * pBuf[(size_t) i];
+
+    float bestR = 0.f;
+    int bestLag = pMinLag;
+    for (int lag = pMinLag; lag <= pMaxLag; ++lag)
+    {
+        const int M = N - lag;
+        double s = 0.0;
+        for (int i = 0; i < M; ++i)
+            s += (double) pBuf[(size_t) i] * pBuf[(size_t) (i + lag)];
+        const double e0 = pCum[(size_t) M];
+        const double e1 = pCum[(size_t) N] - pCum[(size_t) lag];
+        const float r = (float) (s / std::sqrt (e0 * e1 + 1e-12));
+        pAcf[(size_t) lag] = r;
+        if (r > bestR) { bestR = r; bestLag = lag; }
+    }
+
+    // octave-down fix: prefer the shorter period if it is nearly as strong
+    if (bestLag >= 2 * pMinLag && pAcf[(size_t) (bestLag / 2)] >= 0.85f * bestR)
+    {
+        bestLag /= 2;
+        bestR = pAcf[(size_t) bestLag];
+    }
+
+    // parabolic refinement
+    float lagF = (float) bestLag;
+    if (bestLag > pMinLag && bestLag < pMaxLag)
+    {
+        const float ym = pAcf[(size_t) (bestLag - 1)];
+        const float y0 = pAcf[(size_t) bestLag];
+        const float yp = pAcf[(size_t) (bestLag + 1)];
+        const float den = ym - 2.0f * y0 + yp;
+        if (den < -1e-6f)
+            lagF = (float) bestLag + 0.5f * (ym - yp) / den;
+    }
+
+    const float f0 = intSr / juce::jmax (4.0f, lagF);
+    pitchHzSm += (f0 - pitchHzSm) * 0.1f;
+    pitchHz.store (bestR > 0.4f ? pitchHzSm : 0.f);
+    return bestR;
+}
+
+//==============================================================================
 // One sample at the internal rate
 //==============================================================================
 float TalkerAudioProcessor::step (float voice, float carrier)
@@ -324,6 +411,9 @@ float TalkerAudioProcessor::step (float voice, float carrier)
     ring[(size_t) wpos]    = pre;
     rawRing[(size_t) wpos] = voice;
     wpos = (wpos + 1) % winLen;
+
+    pRing[(size_t) pWpos] = voice;
+    pWpos = (pWpos + 1) % (int) pRing.size();
 
     if (++hopCount >= hopSize)
     {
@@ -410,6 +500,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
 
     const int numSamples = buffer.getNumSamples();
+    float vSum = 0.f;
 
     // inputs
     auto carrierBus = getBusBuffer (buffer, true, 0);
@@ -433,6 +524,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     {
         const float c = 0.5f * (cL[s] + cR[s]);
         const float v = vL != nullptr ? 0.5f * (vL[s] + vR[s]) : 0.f;
+        vSum += v * v;
 
         const float cf = lpC[1].process (lpC[0].process (c));
         const float vf = lpV[1].process (lpV[0].process (v));
@@ -472,6 +564,10 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         for (int ch = 0; ch < numOut; ++ch)
             outBus.getWritePointer (ch)[s] = y;
     }
+
+    // voice level meter for the GUI
+    vRms += (std::sqrt (vSum / (float) juce::jmax (1, numSamples)) - vRms) * vRmsCoef;
+    voiceLevel.store (20.0f * std::log10 (juce::jmax (vRms, 1e-6f)));
 
     for (int ch = getTotalNumOutputChannels(); ch < buffer.getNumChannels(); ++ch)
         buffer.clear (ch, 0, numSamples);
