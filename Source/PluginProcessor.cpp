@@ -68,6 +68,7 @@ TalkerAudioProcessor::TalkerAudioProcessor()
 {
     pMode  = apvts.getRawParameterValue ("mode");
     pOrder = apvts.getRawParameterValue ("order");
+    pForm  = apvts.getRawParameterValue ("form");
     pVuv   = apvts.getRawParameterValue ("vuv");
     pNoise = apvts.getRawParameterValue ("noise");
     pGate  = apvts.getRawParameterValue ("gate");
@@ -85,6 +86,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
     l.add (std::make_unique<juce::AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode",
                                                          juce::StringArray { "TalkBox", "NuVo" }, 0));
     l.add (std::make_unique<juce::AudioParameterInt> (ParameterID { "order", 1 }, "LPC Order", 6, 16, 12));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "form", 1 }, "Formant Shift",
+                                                        juce::NormalisableRange<float> (-1.f, 1.f, 0.01f), 0.f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "vuv", 1 }, "Unvoiced Sens",
                                                         juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.5f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "noise", 1 }, "Noise Level",
@@ -197,6 +200,16 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
     pitchHz.store (0.f);
     vRms = 0.f;
     vRmsCoef = (float) (1.0 - std::exp (-1.0 / (0.150 * hostSr)));
+
+    // Pascal's triangle for the formant-shift warping
+    for (int n = 0; n <= kMaxOrder; ++n)
+    {
+        pascal[n][0] = 1.0;
+        for (int k = 1; k <= n; ++k)
+            pascal[n][k] = pascal[n - 1][k - 1] + (k <= n - 1 ? pascal[n - 1][k] : 0.0);
+    }
+    std::fill (std::begin (fwState), std::end (fwState), 0.f);
+    fwLam = 0.f;
 
     peak.reset();
     shelf.reset();
@@ -326,6 +339,50 @@ void TalkerAudioProcessor::analyse()
         E *= (1.0 - k * k);
     }
 
+    // --- formant shift: all-pass warping of the spectral envelope ---------------
+    // A'(u) = sum_i a_i (u+lam)^i (1+lam u)^(p-i); the exact warped synthesis
+    // filter is (1+lam u)^p / A'(u), so the FIR in step() undoes the tilt.
+    if (std::abs (formShift) > 0.001f)
+    {
+        const double lam = 0.20 * (double) formShift;
+        double pw[kMaxOrder + 1] = {};
+        pw[0] = 1.0;
+        for (int m = 1; m <= order; ++m) pw[m] = pw[m - 1] * lam;
+
+        double aw[kMaxOrder + 1] = {};
+        for (int i = 0; i <= order; ++i)
+        {
+            const double ai = a[i];
+            for (int m = 0; m <= i; ++m)
+            {
+                const double c1 = pascal[i][m] * pw[i - m];
+                for (int n = 0; n <= order - i; ++n)
+                    aw[m + n] += ai * c1 * pascal[order - i][n] * pw[n];
+            }
+        }
+
+        const double a0 = aw[0];
+        if (a0 > 1e-12)
+        {
+            double aa[kMaxOrder + 1] = {};
+            for (int m = 0; m <= order; ++m) aa[m] = aw[m] / a0;
+
+            // step-down: polynomial -> reflection coefficients (temp copy: an
+            // in-place update would corrupt aa[i-j] for j > i-j)
+            for (int i = order; i >= 1; --i)
+            {
+                const double ki = juce::jlimit (-0.995, 0.995, aa[i]);
+                const double inv = 1.0 / juce::jmax (1.0 - ki * ki, 1e-6);
+                double bb[kMaxOrder + 1] = {};
+                for (int j = 1; j < i; ++j)
+                    bb[j] = (aa[j] - ki * aa[i - j]) * inv;
+                for (int j = 1; j < i; ++j)
+                    aa[j] = bb[j];
+                kk[i] = ki;
+            }
+        }
+    }
+
     for (int i = 1; i <= kMaxOrder; ++i)
         kTgt[i] = (i <= order) ? (float) kk[i] : 0.f;
 
@@ -442,6 +499,18 @@ float TalkerAudioProcessor::step (float voice, float carrier)
 
     // all-pole lattice synthesis filter 1/A(z)
     float f = exc;
+
+    // formant-shift pre-filter: (1 + lam z^-1)^order  (undoes the warping tilt)
+    if (std::abs (formShift) > 0.001f)
+    {
+        fwLam += (0.20f * formShift - fwLam) * 0.002f;
+        for (int i = 0; i < order; ++i)
+        {
+            const float y = f + fwLam * fwState[i];
+            fwState[i] = f;
+            f = y;
+        }
+    }
     for (int i = kMaxOrder; i >= 1; --i)
     {
         f -= kCur[i] * bState[i - 1];
@@ -491,6 +560,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     if (mode != lastMode) applyMode (mode);
 
     order     = juce::jlimit (6, kMaxOrder, (int) pOrder->load());
+    formShift = pForm->load();
     sens      = pVuv->load();
     noiseGain = pNoise->load();
     gateDb    = pGate->load();

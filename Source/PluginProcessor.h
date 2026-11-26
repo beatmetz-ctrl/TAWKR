@@ -83,9 +83,9 @@ private:
     float rand01() noexcept;
 
     // parameters
-    std::atomic<float> *pMode = nullptr, *pOrder = nullptr, *pVuv = nullptr, *pNoise = nullptr,
-                       *pGate = nullptr, *pDrive = nullptr, *pSib = nullptr, *pHw = nullptr,
-                       *pOut = nullptr;
+    std::atomic<float> *pMode = nullptr, *pOrder = nullptr, *pForm = nullptr, *pVuv = nullptr,
+                       *pNoise = nullptr, *pGate = nullptr, *pDrive = nullptr, *pSib = nullptr,
+                       *pHw = nullptr, *pOut = nullptr;
 
     // rates
     double hostSr = 44100.0, intSr = 16000.0;
@@ -119,6 +119,11 @@ private:
     std::vector<double> pCum;
     float pitchHzSm = 0.f;
 
+    // formant shift (all-pass warping of the reflection coefficients)
+    double pascal[kMaxOrder + 1][kMaxOrder + 1] = {};
+    float fwState[kMaxOrder] = {};
+    float fwLam = 0.f;
+
     // synthesis state
     float kCur[kMaxOrder + 1] {}, kTgt[kMaxOrder + 1] {}, bState[kMaxOrder + 1] {};
     float gainCur = 0.f, gainTgt = 0.f, uCur = 0.f, uTgt = 0.f, envC = 0.f;
@@ -126,7 +131,8 @@ private:
 
     // cached parameter values
     int order = 12;
-    float sens = 0.5f, gateDb = -60.f, noiseGain = 1.f, driveAmt = 0.f, sibAmt = 0.35f;
+    float sens = 0.5f, gateDb = -60.f, noiseGain = 1.f, driveAmt = 0.f, sibAmt = 0.35f,
+          formShift = 0.f;
     bool hardware = false;
 
     float vRms = 0.f, vRmsCoef = 0.f;
