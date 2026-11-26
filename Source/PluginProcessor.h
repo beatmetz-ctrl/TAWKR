@@ -110,7 +110,7 @@ private:
     float lagWin[kMaxOrder + 1] {};
     float winEnergy = 1.f;
     float wn = 1e-4f;
-    float preEmph = 0.9f, voicePrev = 0.f, deemPrev = 0.f;
+    float voicePrev = 0.f, deemPrev = 0.f;
     int lastMode = -1;
 
     // pitch detection (normalised autocorrelation over a longer window)
@@ -128,6 +128,11 @@ private:
     float kCur[kMaxOrder + 1] {}, kTgt[kMaxOrder + 1] {}, bState[kMaxOrder + 1] {};
     float gainCur = 0.f, gainTgt = 0.f, uCur = 0.f, uTgt = 0.f, envC = 0.f;
     float kSm = 0.01f, gSm = 0.01f, uSm = 0.01f, envCoef = 0.001f;
+
+    // gate with attack/release + click-free mode transitions
+    float gateTgt = 0.f, gateCur = 0.f, gAtk = 0.f, gRel = 0.f;
+    float preEmphCur = 0.90f, preEmphTgt = 0.90f;
+    float peakGainCur = 0.f, peakGainTgt = 0.f, shelfGainCur = 0.f, shelfGainTgt = 0.f;
 
     // cached parameter values
     int order = 12;
