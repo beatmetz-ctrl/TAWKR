@@ -61,6 +61,7 @@ private:
         void reset() noexcept { z1 = z2 = 0.f; }
 
         void setLowpass (double fs, double f, double q);
+        void setBandpass (double fs, double f, double q);
         void setPeak (double fs, double f, double q, double gainDb);
         void setHighShelf (double fs, double f, double q, double gainDb);
 
@@ -78,7 +79,8 @@ private:
 
     // parameters
     std::atomic<float> *pMode = nullptr, *pOrder = nullptr, *pVuv = nullptr, *pNoise = nullptr,
-                       *pGate = nullptr, *pDrive = nullptr, *pHw = nullptr, *pOut = nullptr;
+                       *pGate = nullptr, *pDrive = nullptr, *pSib = nullptr, *pHw = nullptr,
+                       *pOut = nullptr;
 
     // rates
     double hostSr = 44100.0, intSr = 16000.0;
@@ -87,6 +89,12 @@ private:
 
     // host-rate anti-alias / anti-image filters (Butterworth)
     Biquad lpV[2], lpC[2], lpO[3];
+
+    // sibilance recovery (host rate)
+    Biquad sibVbp, sibCbp;
+    float sibEnv = 0.f, sibRms = 0.f, sibAtk = 0.f, sibRel = 0.f, sibSlow = 0.f;
+    float sibDelay[64] = {};
+    int sibDpos = 0, sibDlen = 0;
 
     // internal-rate tone shaping
     Biquad peak, shelf;
@@ -107,7 +115,7 @@ private:
 
     // cached parameter values
     int order = 12;
-    float sens = 0.5f, gateDb = -60.f, noiseGain = 1.f, driveAmt = 0.f;
+    float sens = 0.5f, gateDb = -60.f, noiseGain = 1.f, driveAmt = 0.f, sibAmt = 0.35f;
     bool hardware = false;
 
     uint32_t rngN = 22222u, rngD = 777u;

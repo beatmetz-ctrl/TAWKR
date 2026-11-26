@@ -32,6 +32,12 @@ void TalkerAudioProcessor::Biquad::setLowpass (double fs, double f, double q)
     set ((1.0 - c) * 0.5, 1.0 - c, (1.0 - c) * 0.5, 1.0 + al, -2.0 * c, 1.0 - al);
 }
 
+void TalkerAudioProcessor::Biquad::setBandpass (double fs, double f, double q)
+{
+    const double w0 = 2.0 * kPi * f / fs, c = std::cos (w0), al = std::sin (w0) / (2.0 * q);
+    set (al, 0.0, -al, 1.0 + al, -2.0 * c, 1.0 - al);
+}
+
 void TalkerAudioProcessor::Biquad::setPeak (double fs, double f, double q, double gainDb)
 {
     const double A = std::pow (10.0, gainDb / 40.0);
@@ -66,6 +72,7 @@ TalkerAudioProcessor::TalkerAudioProcessor()
     pNoise = apvts.getRawParameterValue ("noise");
     pGate  = apvts.getRawParameterValue ("gate");
     pDrive = apvts.getRawParameterValue ("drive");
+    pSib   = apvts.getRawParameterValue ("sib");
     pHw    = apvts.getRawParameterValue ("hw");
     pOut   = apvts.getRawParameterValue ("out");
 }
@@ -86,6 +93,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
                                                         juce::NormalisableRange<float> (-80.f, -20.f, 0.1f), -60.f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "drive", 1 }, "Saturation",
                                                         juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.f));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "sib", 1 }, "Sibilance Recovery",
+                                                        juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.35f));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "hw", 1 }, "16-Bit Hardware", false));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "out", 1 }, "Output (dB)",
                                                         juce::NormalisableRange<float> (-24.f, 12.f, 0.1f), 0.f));
@@ -158,6 +167,19 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
         lpO[i].setLowpass (hostSr, fc, q6[i]);
         lpO[i].reset();
     }
+
+    // sibilance recovery: 4-8 kHz band of the voice, parallel HF excitation from the carrier
+    sibVbp.setBandpass (hostSr, 5600.0, 0.7);
+    sibCbp.setBandpass (hostSr, 5200.0, 0.6);
+    sibVbp.reset();
+    sibCbp.reset();
+    sibEnv = sibRms = 0.f;
+    sibAtk  = (float) (1.0 - std::exp (-1.0 / (0.0015 * hostSr)));
+    sibRel  = (float) (1.0 - std::exp (-1.0 / (0.045 * hostSr)));
+    sibSlow = (float) (1.0 - std::exp (-1.0 / (0.080 * hostSr)));
+    std::fill (std::begin (sibDelay), std::end (sibDelay), 0.f);
+    sibDpos = 0;
+    sibDlen = juce::jlimit (0, 63, decim);
 
     peak.reset();
     shelf.reset();
@@ -383,6 +405,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     noiseGain = pNoise->load();
     gateDb    = pGate->load();
     driveAmt  = pDrive->load();
+    sibAmt    = pSib->load();
     hardware  = pHw->load() > 0.5f;
     outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
 
@@ -414,6 +437,18 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         const float cf = lpC[1].process (lpC[0].process (c));
         const float vf = lpV[1].process (lpV[0].process (v));
 
+        // sibilance recovery: fast HF envelope of the voice gates a parallel
+        // HF band of the carrier (delayed by the engine latency to stay aligned)
+        const float xV = sibVbp.process (v);
+        const float xC = sibCbp.process (c);
+        const float axV = std::abs (xV);
+        sibEnv += (axV - sibEnv) * (axV > sibEnv ? sibAtk : sibRel);
+        sibRms += (xV * xV - sibRms) * sibSlow;
+        const float sib = juce::jlimit (0.0f, 1.0f, sibAmt * sibEnv / std::sqrt (sibRms + 1e-8f));
+        sibDelay[(size_t) sibDpos] = xC;
+        const float xCd = sibDelay[(size_t) ((sibDpos - sibDlen + 64) & 63)];
+        sibDpos = (sibDpos + 1) & 63;
+
         if (++phase >= decim)
         {
             phase = 0;
@@ -431,6 +466,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                     + t * ((2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3)
                         + t * ((3.0f * (p1 - p2)) + (p3 - p0)))));
         y = lpO[2].process (lpO[1].process (lpO[0].process (y)));
+        y += sib * xCd;   // parallel sibilance path, injected above the anti-image filter
         y *= outGain.getNextValue();
 
         for (int ch = 0; ch < numOut; ++ch)
