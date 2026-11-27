@@ -793,8 +793,8 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     vRms += (std::sqrt (vSum / (float) juce::jmax (1, numSamples)) - vRms) * vRmsCoef;
     voiceLevel.store (20.0f * std::log10 (juce::jmax (vRms, 1e-6f)));
 
-    for (int ch = getTotalNumOutputChannels(); ch < buffer.getNumChannels(); ++ch)
-        buffer.clear (ch, 0, numSamples);
+    for (int chn = getTotalNumOutputChannels(); chn < buffer.getNumChannels(); ++chn)
+        buffer.clear (chn, 0, numSamples);
 }
 
 //==============================================================================

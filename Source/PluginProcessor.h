@@ -47,6 +47,7 @@ public:
 
 private:
     static constexpr int kMaxOrder = 16;
+    static constexpr int kNumBands = 16;
 
     enum Mode { TalkBox = 0, NuVo = 1, Vocoder = 2 };
 
@@ -131,7 +132,6 @@ private:
     int sibDlen = 0;
 
     // vocoder mode: 16 log-spaced bands (internal rate); voice bands shared
-    static constexpr int kNumBands = 16;
     Band vBand[kNumBands];
     float bandEdge[kNumBands + 1] = {};
     float bandAtk = 0.f, bandRel = 0.f, modeW = 0.f;
