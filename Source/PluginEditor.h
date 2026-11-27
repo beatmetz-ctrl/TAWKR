@@ -5,10 +5,7 @@
 #include <array>
 #include <memory>
 
-//==============================================================================
-// 70s studio-gear look: walnut side cheeks, dark faceplate, brushed metal knobs,
-// amber lamps.
-//==============================================================================
+// 70s studio-gear look: walnut cheeks, dark faceplate, brushed metal knobs, amber lamps.
 class RetroLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
@@ -22,7 +19,6 @@ public:
                            bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
 };
 
-//==============================================================================
 class TalkerEditor : public juce::AudioProcessorEditor,
                      private juce::Timer
 {
@@ -52,12 +48,12 @@ private:
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> att;
     };
 
-    std::array<Knob, 12> knobs;
-    std::array<Switch, 3> switches;
+    std::array<Knob, 4> knobs;       // consonants, formant, drive, volume
+    std::array<Switch, 2> switches;  // mode (TalkBox/NuVo), carrier (synth/sidechain)
     juce::MidiKeyboardComponent keyboard;
 
     juce::Rectangle<int> headerArea;
-    int midY = 0;
+    int groove1 = 0;
     float lvl = 0.f, voiced = 0.f, unvoiced = 0.f, carr = 0.f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TalkerEditor)

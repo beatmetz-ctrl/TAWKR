@@ -64,7 +64,6 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
     const auto c = sq.getCentre();
     const float R = size * 0.5f;
 
-    // scale ticks
     g.setColour (Colour (0xffd8c9a8).withAlpha (0.85f));
     for (int i = 0; i <= 10; ++i)
     {
@@ -78,16 +77,13 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
 
     const float knobR = R * 0.68f;
 
-    // drop shadow
     g.setColour (juce::Colours::black.withAlpha (0.45f));
     g.fillEllipse (Rectangle<float> (knobR * 2.15f, knobR * 2.15f).withCentre ({ c.x, c.y + size * 0.03f }));
 
-    // skirt
     g.setGradientFill (juce::ColourGradient (Colour (0xff5d554d), c.x, c.y - knobR,
                                              Colour (0xff15110e), c.x, c.y + knobR, false));
     g.fillEllipse (Rectangle<float> (knobR * 2.f, knobR * 2.f).withCentre (c));
 
-    // brushed-metal cap
     const float capR = knobR * 0.84f;
     g.setGradientFill (juce::ColourGradient (Colour (0xffeee5d0), c.x - capR * 0.45f, c.y - capR * 0.55f,
                                              Colour (0xff85795f), c.x + capR * 0.75f, c.y + capR * 0.85f, true));
@@ -99,11 +95,9 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
         const float rr = capR * (float) i / 7.5f;
         g.drawEllipse (Rectangle<float> (rr * 2.f, rr * 2.f).withCentre (c), 0.8f);
     }
-
     g.setColour (Colour (0xff1a1410).withAlpha (0.8f));
     g.drawEllipse (Rectangle<float> (capR * 2.f, capR * 2.f).withCentre (c), 1.2f);
 
-    // pointer
     const float a = startA + pos * (endA - startA);
     juce::Path p;
     p.startNewSubPath (c.x + std::sin (a) * capR * 0.22f, c.y - std::cos (a) * capR * 0.22f);
@@ -120,16 +114,15 @@ void RetroLookAndFeel::drawToggleButton (Graphics& g, juce::ToggleButton& b, boo
 
     g.setGradientFill (juce::ColourGradient (Colour (0xff4d463f), r.getX(), r.getY(),
                                              Colour (0xff25211d), r.getX(), r.getBottom(), false));
-    g.fillRoundedRectangle (r, 5.f);
+    g.fillRoundedRectangle (r, 6.f);
     g.setColour (Colour (0xff9a8c78).withAlpha (highlighted ? 1.f : 0.7f));
-    g.drawRoundedRectangle (r, 5.f, 1.2f);
+    g.drawRoundedRectangle (r, 6.f, 1.2f);
 
-    const float lampR = r.getHeight() * 0.20f;
-    drawLamp (g, { r.getX() + r.getHeight() * 0.55f, r.getCentreY() }, lampR, amber, on ? 1.f : 0.f);
+    drawLamp (g, { r.getX() + r.getHeight() * 0.6f, r.getCentreY() }, r.getHeight() * 0.2f, amber, on ? 1.f : 0.f);
 
-    g.setColour (on ? cream : cream.withAlpha (0.6f));
-    g.setFont (sansBold (r.getHeight() * 0.42f));
-    g.drawText (b.getButtonText(), r.withTrimmedLeft (r.getHeight() * 1.05f),
+    g.setColour (cream);
+    g.setFont (sansBold (r.getHeight() * 0.36f).withExtraKerningFactor (0.08f));
+    g.drawText (b.getButtonText(), r.withTrimmedLeft (r.getHeight() * 1.15f),
                 juce::Justification::centredLeft, false);
 }
 
@@ -141,10 +134,8 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     setLookAndFeel (&laf);
 
     struct Def { const char* id; const char* name; };
-    static const Def defs[] = { { "formant", "FORMANT" }, { "order",  "ORDER"    }, { "vuv",    "UNVOICED" },
-                                { "noise",   "NOISE"   }, { "gate",   "GATE"     }, { "drive",  "SATURATE" },
-                                { "sib",     "SIBILANCE" }, { "dry",  "DRY"      }, { "width",  "WIDTH"    },
-                                { "out",     "OUTPUT"  }, { "glide",  "GLIDE"    }, { "detune", "DETUNE"   } };
+    static const Def defs[] = { { "cons", "CONSONANTS" }, { "formant", "FORMANT" },
+                                { "drive", "DRIVE" },     { "out", "VOLUME" } };
 
     for (size_t i = 0; i < knobs.size(); ++i)
     {
@@ -166,35 +157,16 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
         k.att = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, defs[i].id, k.slider);
     }
 
-    static const Def sw[] = { { "mode", "TALKBOX" }, { "saw", "INT. SAW" }, { "hw", "16 BIT" } };
+    static const char* swIds[] = { "mode", "synth" };
     for (size_t i = 0; i < switches.size(); ++i)
     {
-        auto& s = switches[i];
-        s.button.setButtonText (sw[i].name);
-        addAndMakeVisible (s.button);
-        if (i == 0)
-        {
-            // 3-position mode selector: click cycles TalkBox -> NuVo -> Vocoder
-            s.button.onClick = [this]
-            {
-                const int cur = (int) proc.apvts.getRawParameterValue ("mode")->load();
-                if (auto* p = proc.apvts.getParameter ("mode"))
-                {
-                    p->beginChangeGesture();
-                    p->setValueNotifyingHost ((float) ((cur + 1) % 3) / 2.0f);
-                    p->endChangeGesture();
-                }
-            };
-        }
-        else
-        {
-            s.att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, sw[i].id, s.button);
-        }
+        addAndMakeVisible (switches[i].button);
+        switches[i].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+            proc.apvts, swIds[i], switches[i].button);
     }
 
     keyboard.setWantsKeyboardFocus (false);
-    keyboard.setLowestVisibleKey (48);
-    keyboard.setKeyWidth (20.f);
+    keyboard.setLowestVisibleKey (36);
     keyboard.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, cream);
     keyboard.setColour (juce::MidiKeyboardComponent::blackNoteColourId, Colour (0xff1c1713));
     keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, Colour (0xff6e6254));
@@ -204,10 +176,11 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     addAndMakeVisible (keyboard);
 
     setResizable (true, true);
-    setResizeLimits (540, 375, 1440, 1000);
-    getConstrainer()->setFixedAspectRatio (720.0 / 500.0);
-    setSize (720, 500);
+    setResizeLimits (480, 300, 1280, 800);
+    getConstrainer()->setFixedAspectRatio (640.0 / 400.0);
+    setSize (640, 400);
 
+    timerCallback();
     startTimerHz (30);
 }
 
@@ -225,64 +198,55 @@ void TalkerEditor::timerCallback()
     smooth (unvoiced, proc.meterUnvoiced.load());
     smooth (carr,     proc.meterCarrier.load());
 
-    const int m = (int) proc.apvts.getRawParameterValue ("mode")->load();
-    switches[0].button.setButtonText (m == 0 ? "TALKBOX" : (m == 1 ? "NUVO" : "VOCODER"));
-    switches[0].button.setToggleState (true, juce::dontSendNotification);
+    switches[0].button.setButtonText (switches[0].button.getToggleState() ? "NUVO  (BRIGHT)" : "TALKBOX  (WARM)");
+    switches[1].button.setButtonText (switches[1].button.getToggleState() ? "SYNTH  (MIDI)" : "SIDECHAIN IN");
 
     repaint (headerArea);
 }
 
-//==============================================================================
 void TalkerEditor::resized()
 {
-    const float s = (float) getWidth() / 720.f;
+    const float s = (float) getWidth() / 640.f;
     auto b = getLocalBounds();
 
     const int wood = (int) (18.f * s);
     b.removeFromLeft (wood);
     b.removeFromRight (wood);
 
-    headerArea = b.removeFromTop ((int) (84.f * s));
+    headerArea = b.removeFromTop ((int) (80.f * s));
+    keyboard.setBounds (b.removeFromBottom ((int) (80.f * s)).reduced ((int) (10.f * s), (int) (8.f * s)));
+    keyboard.setKeyWidth (22.f * s);
 
-    keyboard.setBounds (b.removeFromBottom ((int) (78.f * s)).reduced ((int) (10.f * s), (int) (8.f * s)));
-    keyboard.setKeyWidth (20.f * s);
+    auto grid = b.reduced ((int) (12.f * s), (int) (4.f * s));
+    auto switchRow = grid.removeFromBottom ((int) (56.f * s));
+    groove1 = switchRow.getY() - (int) (2.f * s);
 
-    const auto grid = b.reduced ((int) (8.f * s), (int) (2.f * s));
-    const int rowH = grid.getHeight() / 3;
-    const int colW = grid.getWidth() / 5;
-    midY = grid.getY() + rowH;
-
-    auto cell = [&] (int col, int row)
-    {
-        return Rectangle<int> (grid.getX() + col * colW, grid.getY() + row * rowH, colW, rowH)
-                   .reduced ((int) (4.f * s));
-    };
-
+    const int colW = grid.getWidth() / 4;
     for (size_t i = 0; i < knobs.size(); ++i)
     {
-        auto c = cell ((int) (i % 5), (int) (i / 5));
+        auto c = Rectangle<int> (grid.getX() + (int) i * colW, grid.getY(), colW, grid.getHeight())
+                     .reduced ((int) (6.f * s));
         auto& k = knobs[i];
-        k.label.setFont (sansBold (11.5f * s));
-        k.label.setBounds (c.removeFromTop ((int) (18.f * s)));
-        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, (int) (84.f * s), (int) (16.f * s));
+        k.label.setFont (sansBold (12.f * s));
+        k.label.setBounds (c.removeFromTop ((int) (20.f * s)));
+        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, (int) (90.f * s), (int) (18.f * s));
         k.slider.setBounds (c);
     }
 
-    // three switches in the bottom row (columns 3-5)
-    for (size_t i = 0; i < switches.size(); ++i)
-        switches[i].button.setBounds (cell ((int) (2 + i), 2).reduced ((int) (2.f * s), (int) (10.f * s)));
+    switchRow = switchRow.reduced ((int) (4.f * s), (int) (8.f * s));
+    const int hw = switchRow.getWidth() / 2;
+    switches[0].button.setBounds (switchRow.removeFromLeft (hw).reduced ((int) (6.f * s), 0));
+    switches[1].button.setBounds (switchRow.reduced ((int) (6.f * s), 0));
 }
 
-//==============================================================================
 void TalkerEditor::paint (Graphics& g)
 {
-    const float s = (float) getWidth() / 720.f;
+    const float s = (float) getWidth() / 640.f;
     const auto all = getLocalBounds().toFloat();
     const float wood = 18.f * s;
 
     g.fillAll (Colour (0xff120f0c));
 
-    // walnut side cheeks
     auto drawWood = [&] (Rectangle<float> r)
     {
         g.setGradientFill (juce::ColourGradient (Colour (0xff7d4e29), r.getX(), 0.f,
@@ -299,7 +263,6 @@ void TalkerEditor::paint (Graphics& g)
     drawWood (all.withWidth (wood));
     drawWood (all.withLeft (all.getRight() - wood));
 
-    // faceplate
     const auto face = all.reduced (wood, 0.f);
     g.setGradientFill (juce::ColourGradient (Colour (0xff35302b), 0.f, face.getY(),
                                              Colour (0xff1a1613), 0.f, face.getBottom(), false));
@@ -307,53 +270,58 @@ void TalkerEditor::paint (Graphics& g)
     g.setColour (Colour (0xff7a6d5c).withAlpha (0.55f));
     g.drawRect (face.reduced (4.f * s), 1.2f);
 
-    // header: title
+    // header
     const auto h = headerArea.toFloat();
-    const auto titleArea = Rectangle<float> (h.getX() + 22.f * s, h.getY() + 6.f * s, 320.f * s, 54.f * s);
-    g.setFont (serifTitle (46.f * s));
+    const auto titleArea = Rectangle<float> (h.getX() + 22.f * s, h.getY() + 4.f * s, 260.f * s, 50.f * s);
+    g.setFont (serifTitle (44.f * s));
     g.setColour (orange.withAlpha (0.85f));
     g.drawText ("Talker", titleArea.translated (2.f * s, 2.f * s), juce::Justification::centredLeft, false);
     g.setColour (cream);
     g.drawText ("Talker", titleArea, juce::Justification::centredLeft, false);
 
-    g.setFont (sansBold (10.f * s).withExtraKerningFactor (0.25f));
+    g.setFont (sansBold (9.5f * s).withExtraKerningFactor (0.25f));
     g.setColour (amber.withAlpha (0.9f));
-    g.drawText ("LPC + BANDBANK  -  TALKBOX / NUVO / VOCODER",
-                Rectangle<float> (h.getX() + 24.f * s, h.getY() + 58.f * s, 320.f * s, 14.f * s),
+    g.drawText ("LPC VOCODER",
+                Rectangle<float> (h.getX() + 24.f * s, h.getY() + 54.f * s, 260.f * s, 14.f * s),
                 juce::Justification::centredLeft, false);
 
-    // header: lamps + level bar
-    const float lampR = 9.f * s;
-    const float lx1 = h.getRight() - 150.f * s, lx2 = h.getRight() - 78.f * s, ly = h.getY() + 26.f * s;
-    drawLamp (g, { lx1, ly }, lampR, Colour (0xff7bd34a), voiced);
-    drawLamp (g, { lx2, ly }, lampR, Colour (0xffe0412a), unvoiced);
+    // lamps: voiced / unvoiced / carrier
+    const float lampR = 8.f * s, ly = h.getY() + 24.f * s;
+    const float lx[3] = { h.getRight() - 200.f * s, h.getRight() - 132.f * s, h.getRight() - 64.f * s };
+    drawLamp (g, { lx[0], ly }, lampR, Colour (0xff7bd34a), voiced);
+    drawLamp (g, { lx[1], ly }, lampR, Colour (0xffe0412a), unvoiced);
+    drawLamp (g, { lx[2], ly }, lampR, amber, carr > 0.12f ? 1.f : 0.f);
 
-    g.setFont (sansBold (8.5f * s).withExtraKerningFactor (0.15f));
-    g.setColour (cream.withAlpha (0.75f));
-    g.drawText ("VOICED",   Rectangle<float> (lx1 - 34.f * s, ly + 14.f * s, 68.f * s, 12.f * s), juce::Justification::centred, false);
-    g.drawText ("UNVOICED", Rectangle<float> (lx2 - 34.f * s, ly + 14.f * s, 68.f * s, 12.f * s), juce::Justification::centred, false);
-
-    const int segs = 12;
-    const float bx = h.getRight() - 176.f * s, by = h.getY() + 58.f * s, bw = 72.f * s, bh = 9.f * s;
-    auto levelBar = [&] (float val, float x)
-    {
-        for (int i = 0; i < segs; ++i)
-        {
-            const auto seg = Rectangle<float> (x + (float) i * (bw / segs), by, bw / segs - 2.f * s, bh);
-            const Colour col = i < 8 ? amber : (i < 10 ? Colour (0xffe0652a) : Colour (0xffc9261e));
-            const bool lit = val * (float) segs > (float) i + 0.5f;
-            g.setColour (lit ? col : col.withAlpha (0.14f));
-            g.fillRoundedRectangle (seg, 1.5f * s);
-        }
-    };
-    levelBar (lvl, bx);
-    levelBar (carr, bx + 78.f * s);
     g.setFont (sansBold (8.f * s).withExtraKerningFactor (0.15f));
-    g.setColour (cream.withAlpha (0.6f));
-    g.drawText ("VOICE",   Rectangle<float> (bx, by + 11.f * s, bw, 11.f * s), juce::Justification::centredLeft, false);
-    g.drawText ("CARRIER", Rectangle<float> (bx + 78.f * s, by + 11.f * s, bw + 10.f * s, 11.f * s), juce::Justification::centredLeft, false);
+    g.setColour (cream.withAlpha (0.75f));
+    const char* names[3] = { "VOICED", "UNVOICED", "CARRIER" };
+    for (int i = 0; i < 3; ++i)
+        g.drawText (names[i], Rectangle<float> (lx[i] - 32.f * s, ly + 12.f * s, 64.f * s, 12.f * s),
+                    juce::Justification::centred, false);
 
-    // grooves
+    // voice level bar
+    const int segs = 12;
+    const float bx = h.getRight() - 232.f * s, by = h.getY() + 56.f * s, bw = 190.f * s, bh = 8.f * s;
+    for (int i = 0; i < segs; ++i)
+    {
+        const auto seg = Rectangle<float> (bx + (float) i * (bw / segs), by, bw / segs - 2.f * s, bh);
+        const Colour col = i < 8 ? amber : (i < 10 ? Colour (0xffe0652a) : Colour (0xffc9261e));
+        g.setColour (lvl * (float) segs > (float) i + 0.5f ? col : col.withAlpha (0.14f));
+        g.fillRoundedRectangle (seg, 1.5f * s);
+    }
+
+    // short hint when something is missing
+    juce::String hint;
+    if (lvl < 0.04f)        hint = "NO VOICE SIGNAL - PUT THIS ON THE VOCAL TRACK";
+    else if (carr < 0.04f)  hint = switches[1].button.getToggleState() ? "PLAY A KEY" : "NO SIDECHAIN CARRIER";
+    if (hint.isNotEmpty())
+    {
+        g.setFont (sansBold (8.5f * s).withExtraKerningFactor (0.12f));
+        g.setColour (Colour (0xffe0652a));
+        g.drawText (hint, Rectangle<float> (bx - 60.f * s, by + 10.f * s, bw + 60.f * s, 12.f * s),
+                    juce::Justification::centredRight, false);
+    }
+
     auto groove = [&] (float y)
     {
         g.setColour (juce::Colours::black.withAlpha (0.7f));
@@ -362,6 +330,6 @@ void TalkerEditor::paint (Graphics& g)
         g.drawLine (face.getX() + 10.f * s, y + 1.5f, face.getRight() - 10.f * s, y + 1.5f, 1.f);
     };
     groove ((float) headerArea.getBottom());
-    groove ((float) midY);
+    groove ((float) groove1);
     groove ((float) keyboard.getY() - 8.f * s);
 }
