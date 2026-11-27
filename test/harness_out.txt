@@ -1,20 +1,21 @@
 
 == sr 48000 mode TalkBox (default consonants .6, drive .2) nan=0 ==
-seg a   voice  -25.0 dB  out  -21.1 dB   envelope corr 0.961
-seg i   voice  -25.0 dB  out  -19.8 dB   envelope corr 0.936
-seg u   voice  -25.0 dB  out  -21.1 dB   envelope corr 0.947
-seg e   voice  -25.0 dB  out  -20.8 dB   envelope corr 0.927
-seg s   voice  -32.0 dB  out  -36.3 dB   envelope corr 0.912
+seg a   voice  -25.0 dB  out  -23.8 dB   envelope corr 0.951
+seg i   voice  -25.0 dB  out  -21.8 dB   envelope corr 0.936
+seg u   voice  -25.0 dB  out  -23.8 dB   envelope corr 0.942
+seg e   voice  -25.0 dB  out  -23.0 dB   envelope corr 0.927
+seg s   voice  -32.0 dB  out  -34.9 dB   envelope corr 0.915
 
 == sr 48000 mode NuVo (default consonants .6, drive .2) nan=0 ==
-seg a   voice  -25.0 dB  out  -21.1 dB   envelope corr 0.961
-seg i   voice  -25.0 dB  out  -19.8 dB   envelope corr 0.936
-seg u   voice  -25.0 dB  out  -21.1 dB   envelope corr 0.947
-seg e   voice  -25.0 dB  out  -20.8 dB   envelope corr 0.927
-seg s   voice  -32.0 dB  out  -36.3 dB   envelope corr 0.912
-formant +0 st: /a/ band dB: 30 -1 23 12 34 27 24 16 -7 -12 -16 -28 -43 -46 -51
-formant +6 st: /a/ band dB: 33 6 22 14 -14 -19 -29 -37 -65 -74 -80 -85 -90 -95 -99
-formant -6 st: /a/ band dB: 32 1 30 19 27 14 1 -7 -18 -25 -27 -26 -32 -30 -36
+seg a   voice  -25.0 dB  out  -23.8 dB   envelope corr 0.951
+seg i   voice  -25.0 dB  out  -21.8 dB   envelope corr 0.936
+seg u   voice  -25.0 dB  out  -23.8 dB   envelope corr 0.942
+seg e   voice  -25.0 dB  out  -23.0 dB   envelope corr 0.927
+seg s   voice  -32.0 dB  out  -34.9 dB   envelope corr 0.915
+formant +0 st: /a/ band dB: 28 -4 20 9 31 25 21 14 -12 -20 -24 -36 -46 -48 -54
+formant +6 st: /a/ band dB: 30 5 20 11 -22 -27 -37 -44 -71 -78 -83 -88 -93 -98 -103
+formant -6 st: /a/ band dB: 29 -2 27 16 24 11 -1 -10 -21 -28 -29 -28 -34 -32 -39
 
 silent voice -> output rms -200.0 dB (want << -80)
+voicecomp: quiet -29.8 dB, loud -23.2 dB, delta 6.6 dB (voice delta ~24 dB, want < 12)
 interpolation error (1 kHz sine): uploaded order -23.4 dB, corrected -62.9 dB

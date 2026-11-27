@@ -8,7 +8,7 @@
 // DigiTech Talker clone.
 //   Main input  : VOICE (mic / vocal track)
 //   Source      : internal synth (keys) or the optional sidechain input
-//   Programs    : Nu Vo, Wha Nu, Tazmania, Talk Box, Alien, Auto Talk
+//   Programs    : Nu Vo, Talk Box (both LPC; hidden voice compressor in the core)
 //   Controls    : Voice, Source, Out level knobs; A = program cycle, B = bypass
 //==============================================================================
 class TalkerAudioProcessor : public juce::AudioProcessor
@@ -31,7 +31,7 @@ public:
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0.3; }
 
-    int getNumPrograms() override { return 6; }
+    int getNumPrograms() override { return 2; }
     int getCurrentProgram() override { return (int) pProgram->load(); }
     void setCurrentProgram (int index) override
     {
@@ -40,9 +40,8 @@ public:
     }
     const juce::String getProgramName (int index) override
     {
-        static const char* names[6] = { "Nu Vo", "Wha Nu", "Tazmania",
-                                        "Talk Box", "Alien", "Auto Talk" };
-        return names[index % 6];
+        static const char* names[2] = { "Nu Vo", "Talk Box" };
+        return names[index % 2];
     }
     void changeProgramName (int, const juce::String&) override {}
 

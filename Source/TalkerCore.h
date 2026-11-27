@@ -83,212 +83,42 @@ private:
     }
 };
 
-//==============================================================================
-// 15-band filterbank vocoder in the style of Paul Kellett's mdaVocoder.
-// The voice band envelopes scale the band-passed carrier; a sibilance HF band
-// adds "hi thru" (voice HF) and "hi band" (carrier HF). Runs at host rate, the
-// bank at half rate. CONSONANTS drives the HF amounts, FORMANT shifts the bank.
-//==============================================================================
-class Vocoder
-{
-public:
-    static constexpr int kNumBands = 15;
-
-    void prepare (double sampleRate)
-    {
-        sr = sampleRate;
-        for (auto& b : bands) b = Band();
-        hfEnv = prevV = prevCL = prevCR = vz0 = vz1 = cz0L = cz1L = cz0R = cz1R = 0.f;
-        kval = ooL = ooR = 0.f;
-        ht = hh = 0.f;
-        cGate = 0.f;
-        cAtk = coefFor (0.002, sampleRate);
-        cRel = coefFor (0.080, sampleRate);
-        lastFormant = 1e9f;
-        setFormant (0.f);
-    }
-
-    void setAmounts (float consonants)
-    {
-        ht = 0.5f * consonants;
-        hh = 2.0f * consonants * consonants;
-    }
-
-    void setFormant (float st)
-    {
-        if (st == lastFormant) return;
-        lastFormant = st;
-
-        static const float bandHz[kNumBands] =
-            { 95.f, 195.f, 350.f, 540.f, 750.f, 1000.f, 1250.f, 1500.f,
-              1750.f, 2000.f, 2300.f, 2750.f, 3250.f, 4000.f, 5000.f };
-
-        const double tpofs = 2.0 * kPi / sr;
-        const double rr = 1.0 - std::pow (10.0, -1.66);   // mda default filter q
-        const float sh = std::exp2 (st / 12.0f);
-
-        const float baseSpd = 0.0073f;                    // mda default envelope speed
-        const double relR = 0.022 / (double) kNumBands;
-
-        for (int i = 0; i < kNumBands; ++i)
-        {
-            Band& B = bands[(size_t) i];
-            const double f = (double) bandHz[i] * sh;
-            const double th1 = std::acos (std::min (1.0, std::max (-1.0,
-                                   (2.0 * rr * std::cos (tpofs * f)) / (1.0 + rr * rr))));
-            const double f2 = f * 0.96;   // 2nd stage slightly detuned: no resonance peaks
-            const double th2 = std::acos (std::min (1.0, std::max (-1.0,
-                                    (2.0 * rr * std::cos (tpofs * f2)) / (1.0 + rr * rr))));
-
-            B.voice.a0 = B.car[0].a0 = B.car[1].a0 = (float) (2.0 * rr * std::cos (th1));
-            B.voice.a1 = B.car[0].a1 = B.car[1].a1 = (float) (-rr * rr);
-            B.voice.a2 = B.car[0].a2 = B.car[1].a2 = (float) (2.0 * rr * std::cos (th2));
-
-            B.rel = std::max ((float) (0.025 - relR * (double) (kNumBands - i)), baseSpd);
-        }
-        hfRel = 0.5f * baseSpd;
-        gain = 0.009f;
-    }
-
-    // optional output low-pass (reference Nu Vo is hard-limited to ~5.3 kHz)
-    void setOutLp (float hz, double sampleRate)
-    {
-        if (hz == outLpHz && sampleRate == lpSr) return;
-        outLpHz = hz;
-        lpSr = sampleRate;
-        if (hz < 19000.0f)
-        {
-            olp[0].lowpass (sampleRate, hz, 0.9);
-            olp[1].lowpass (sampleRate, hz, 0.9);
-        }
-    }
-
-    void process (float voice, float cL, float cR, float& yL, float& yR) noexcept
-    {
-        const float dV = voice - prevV;                 // first difference
-        prevV = voice;
-        const float ax = std::fabs (dV);
-        hfEnv -= hfRel * (hfEnv - ax);                  // sibilance envelope (full rate)
-
-        const float dCL = cL - prevCL, dCR = cR - prevCR;
-        prevCL = cL; prevCR = cR;
-        float oL = hfEnv * (ht * dV + hh * dCL);        // hi thru + hi band (L)
-        float oR = hfEnv * (ht * dV + hh * dCR);
-
-        kval += 1.f;
-        if (kval >= 2.f)                                // bank runs at half rate
-        {
-            kval -= 2.f;
-            // pre-emphasis zeros applied once instead of in every resonator
-            const float aa = dV + vz1 - vz0 - vz0;
-            vz1 = vz0; vz0 = dV;
-            const float bbL = cL + cz1L - cz0L - cz0L;
-            cz1L = cz0L; cz0L = cL;
-            const float bbR = cR + cz1R - cz0R - cz0R;
-            cz1R = cz0R; cz0R = cR;
-
-            float sumL = 0.f, sumR = 0.f;
-            for (int i = 0; i < kNumBands; ++i)
-            {
-                Band& B = bands[(size_t) i];
-                const float vb = B.voice.process (aa);
-                B.env -= B.rel * (B.env - std::fabs (vb));
-                sumL += B.car[0].process (bbL) * B.env;
-                sumR += B.car[1].process (bbR) * B.env;
-            }
-            ooL = sumL; ooR = sumR;
-        }
-        oL += gain * ooL;
-        oR += gain * ooR;
-
-        // Talker behaviour: with no source signal the output is silent
-        // (this also stops the "hi thru" voice-HF leak on an empty carrier)
-        const float ca = std::max (std::fabs (cL), std::fabs (cR));
-        cGate += (ca - cGate) * (ca > cGate ? cAtk : cRel);
-        const float cg = ramp (cGate, 0.002f, 0.020f);
-
-        yL = oL * cg; yR = oR * cg;
-        if (outLpHz < 19000.0f) { yL = olp[0].process (yL); yR = olp[1].process (yR); }
-    }
-
-private:
-    struct Stage
-    {
-        float a0 = 0.f, a1 = 0.f, a2 = 0.f;
-        float s1 = 0.f, s2 = 0.f, s3 = 0.f, s4 = 0.f;
-        float process (float x) noexcept
-        {
-            const float t = a0 * s1 + a1 * s2 + x;
-            s2 = s1; s1 = t;
-            const float y = t + a2 * s3 + a1 * s4;
-            s4 = s3; s3 = y;
-            return y;
-        }
-        void reset() noexcept { s1 = s2 = s3 = s4 = 0.f; }
-    };
-    struct Band { Stage voice, car[2]; float env = 0.f, rel = 0.f; };
-
-    Band bands[kNumBands];
-    Biquad olp[2];
-    float outLpHz = 20000.f;
-    double lpSr = 0.0;
-    float hfEnv = 0.f, hfRel = 0.003f, gain = 0.009f;
-    float prevV = 0.f, prevCL = 0.f, prevCR = 0.f;
-    float vz0 = 0.f, vz1 = 0.f, cz0L = 0.f, cz1L = 0.f, cz0R = 0.f, cz1R = 0.f;
-    float kval = 0.f, ooL = 0.f, ooR = 0.f, ht = 0.f, hh = 0.f;
-    float cGate = 0.f, cAtk = 0.01f, cRel = 0.001f;
-    double sr = 44100.0;
-    float lastFormant = 1e9f;
-};
 
 //==============================================================================
-// Wha Nu (v1): the voice envelope sweeps a resonant wah on the source.
+// Hidden voice compressor: fixed soft-knee 4:1 with make-up, sitting directly
+// on the voice input so the LPC analysis and the gate see an even, dense
+// vocal signal. No UI - always on. Digital silence stays silent.
 //==============================================================================
-class WhaWah
+class VoiceComp
 {
 public:
     void prepare (double sampleRate)
     {
-        sr = sampleRate;
-        envAtk = coefFor (0.001, sampleRate);
-        envRel = coefFor (0.060, sampleRate);
-        swCoef = coefFor (0.010, sampleRate);
-        for (auto& b : bp) b.reset();
-        env = sweep = 0.f;
-        setCenter (250.0);
-        lastF = 250.f;
+        atk = coefFor (0.005, sampleRate);
+        rel = coefFor (0.130, sampleRate);
+        gAtk = coefFor (0.003, sampleRate);
+        gRel = coefFor (0.070, sampleRate);
+        env = redCur = 0.f;
     }
 
-    void process (float voice, float cL, float cR, float& yL, float& yR) noexcept
+    float process (float x) noexcept
     {
-        // voice envelope: fast attack, medium release (syllable rate)
-        const float a = std::fabs (voice);
-        env += (a - env) * (a > env ? envAtk : envRel);
+        const float a = std::fabs (x);
+        env += (a - env) * (a > env ? atk : rel);
 
-        // envelope -> sweep position (speech peaks reach the full range)
-        const float t = std::min (1.f, std::max (0.f, env * 6.f));
-        sweep += (t - sweep) * swCoef;
+        const float edB  = 20.0f * std::log10 (env + 1e-9f);
+        const float over = edB - thrDb;                    // amount above threshold
+        const float knee = ramp (over, -6.f, 6.f);         // soft knee around thr
+        const float red  = knee * std::max (0.f, over) * (1.f - 1.f / ratio);
+        redCur += (red - redCur) * (red > redCur ? gAtk : gRel);
 
-        const float f = 250.f * std::pow (2200.f / 250.f, sweep);
-        if (std::fabs (f - lastF) > 0.5f) { setCenter (f); lastF = f; }
-
-        const float wl = bp[0].process (bp[1].process (cL));
-        const float wr = bp[2].process (bp[3].process (cR));
-        yL = 0.85f * wl + 0.15f * cL;      // wah character with a little body
-        yR = 0.85f * wr + 0.15f * cR;
+        return x * (makeup * std::pow (10.0f, -redCur / 20.0f));
     }
 
 private:
-    void setCenter (double f)
-    {
-        bp[0].bandpass (sr, f, 2.2); bp[1].bandpass (sr, f, 2.2);
-        bp[2].bandpass (sr, f, 2.2); bp[3].bandpass (sr, f, 2.2);
-    }
-
-    Biquad bp[4];
-    float env = 0.f, sweep = 0.f, lastF = 250.f;
-    float envAtk = 0.01f, envRel = 0.001f, swCoef = 0.001f;
-    double sr = 44100.0;
+    float atk = 0.01f, rel = 0.001f, gAtk = 0.01f, gRel = 0.001f;
+    float env = 0.f, redCur = 0.f;
+    static constexpr float thrDb = -30.0f, ratio = 4.0f, makeup = 1.77828f; // +5 dB
 };
 
 //==============================================================================
@@ -372,9 +202,7 @@ public:
         applyMode (nuvo);
         modeSet = true;
 
-        voc.prepare (sampleRate);
-        voc.setAmounts (sens);
-        wha.prepare (sampleRate);
+        vcomp.prepare (sampleRate);
 
         cAtk = coefFor (0.002, hostSr);
         cRel = coefFor (0.060, hostSr);
@@ -383,9 +211,8 @@ public:
         outLp[1].reset();
     }
 
-    // mode 0 = TalkBox (LPC), 1 = NuVo (LPC), 2 = bank vocoder,
-    // 3 = Wha Nu (voice-controlled wah); consonants 0..1, formant in
-    // semitones, drive 0..1
+    // mode 0 = TalkBox (LPC), 1 = NuVo (LPC); consonants 0..1, formant in
+    // semitones, drive 0..1. Any other mode value falls back to NuVo.
     void setParams (int newMode, float consonants, float formant, float drive)
     {
         consonants = std::min (1.f, std::max (0.f, consonants));
@@ -394,11 +221,7 @@ public:
         sibAmt    = consonants;   // ref Talk Box air is prominent: full-strength sibilance path
         formantSt = formant;
         driveAmt  = drive;
-        if (newMode == 2)
-        {
-            voc.setAmounts (consonants);
-            voc.setFormant (formant);
-        }
+        newMode = newMode != 0 ? 1 : 0;
         if (! modeSet || newMode != mode)
         {
             mode = newMode;
@@ -412,7 +235,6 @@ public:
         if (hz == outLpHz && outLpSr == hostSr) return;
         outLpHz = hz;
         outLpSr = hostSr;
-        voc.setOutLp (hz, hostSr);   // bank vocoder path honours the same ceiling
         if (hz < 19000.0f)
         {
             outLp[0].lowpass (hostSr, hz, 0.9);
@@ -430,35 +252,7 @@ public:
     // one host-rate sample in, one stereo sample out
     void process (float voice, float cL, float cR, float& outL, float& outR) noexcept
     {
-        if (mode == 3)   // Wha Nu: voice envelope sweeps a wah on the source
-        {
-            wha.process (voice, cL, cR, outL, outR);
-            // keep the voice meter alive so the editor hint stays correct
-            vPowTgt = voice * voice;
-            vPow += (vPowTgt - vPow) * powCoef;
-            const float dB = 10.0f * std::log10 (vPow + 1e-12f);
-            mLevel = std::min (1.f, std::max (0.f, (dB + 80.f) / 80.f));
-            mVoiced = mUnvoiced = 0.f;
-            return;
-        }
-
-        if (mode == 2)   // Vocoder: host-rate filterbank, no decimation
-        {
-            voc.process (voice, cL, cR, outL, outR);
-            if (driveAmt > 0.001f)
-            {
-                const float g = 1.0f + 8.0f * driveAmt;
-                outL = std::tanh (outL * g) / std::sqrt (g);
-                outR = std::tanh (outR * g) / std::sqrt (g);
-            }
-            // keep the voice meter alive so the editor hint stays correct
-            vPowTgt = voice * voice;
-            vPow += (vPowTgt - vPow) * powCoef;
-            const float dB = 10.0f * std::log10 (vPow + 1e-12f);
-            mLevel = std::min (1.f, std::max (0.f, (dB + 80.f) / 80.f));
-            mVoiced = mUnvoiced = 0.f;
-            return;
-        }
+        voice = vcomp.process (voice);   // hidden compressor feeds the whole engine
 
         const float vf  = lpV[1].process (lpV[0].process (voice));
         const float cfL = ch[0].lpC[1].process (ch[0].lpC[0].process (cL));
@@ -533,6 +327,9 @@ private:
         {
             c.peak.peak (intSr, 1100.0, 0.9, nuvo ? 0.0 : 2.0);
             c.shelf.highShelf (intSr, 3500.0, 0.7, nuvo ? 4.0 : 3.0);
+            // ref NuVo sibilance shoulder fades after ~6.4 kHz, TalkBox keeps air to 8 kHz
+            c.sibLp.lowpass (hostSr, nuvo ? 6500.0 : 8500.0, 1.0);
+            c.sibLp.reset();
         }
     }
 
@@ -697,8 +494,7 @@ private:
         }
     }
 
-    Vocoder voc;
-    WhaWah wha;
+    VoiceComp vcomp;
     int mode = 0;
 
     double hostSr = 44100.0, intSr = 16000.0;

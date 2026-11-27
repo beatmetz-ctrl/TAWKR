@@ -156,7 +156,7 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
         k.att = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, defs[i].id, k.slider);
     }
 
-    // A: program cycle (Nu Vo -> Wha Nu -> Tazmania -> Talk Box -> Alien -> Auto Talk)
+    // A: program cycle (Nu Vo -> Talk Box)
     addAndMakeVisible (switches[0].button);
     switches[0].button.onClick = [this]
     {
@@ -164,7 +164,7 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
         if (auto* p = proc.apvts.getParameter ("program"))
         {
             p->beginChangeGesture();
-            p->setValueNotifyingHost ((float) ((cur + 1) % 6) / 5.0f);
+            p->setValueNotifyingHost ((float) ((cur + 1) % 2));
             p->endChangeGesture();
         }
     };
@@ -212,7 +212,7 @@ void TalkerEditor::timerCallback()
     smooth (unvoiced, proc.meterUnvoiced.load());
     smooth (carr,     proc.meterCarrier.load());
 
-    static const char* progNames[6] = { "NU VO", "WHA NU", "TAZMANIA", "TALK BOX", "ALIEN", "AUTO TALK" };
+    static const char* progNames[2] = { "NU VO", "TALK BOX" };
     const int m = (int) proc.apvts.getRawParameterValue ("program")->load();
     switches[0].button.setButtonText (juce::String ("A: ") + progNames[m]);
     switches[0].button.setToggleState (true, juce::dontSendNotification);
@@ -353,6 +353,8 @@ void TalkerEditor::paint (Graphics& g)
         else          hint = scOn ? "NO SOURCE SIGNAL"
                                   : "ROUTE SYNTH TO SIDESCHAIN + ACTIVATE IT IN THE PLUGIN HEADER";
     }
+    else if (synthOn)
+        hint = "HEARING THE SYNTH DIRECTLY? MUTE ITS TRACK - SIDESCHAIN ONLY";
     if (hint.isNotEmpty())
     {
         g.setFont (sansBold (8.5f * s).withExtraKerningFactor (0.12f));

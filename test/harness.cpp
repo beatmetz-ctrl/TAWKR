@@ -99,7 +99,20 @@ int main(int argc,char**argv){
   { Core core;core.prepare(sr);core.setParams(true,0.6f,0,0.2f);PolySaw saw;saw.prepare(sr);saw.noteOn(57);
     double e=0;for(int i=0;i<(int)(2*sr);i++){float cl,cr,yl,yr;saw.next(cl,cr);core.process(0.f,cl,cr,yl,yr);if(i>sr)e+=yl*yl;}
     printf("\nsilent voice -> output rms %.1f dB (want << -80)\n",10*log10(e/sr+1e-20));}
-  // interpolation: old (uploaded) ordering vs corrected, 1 kHz sine at 16 kHz -> 48 kHz
+  // hidden voice compressor: quiet vs loud passages come out closer together
+  { VoiceComp vc; vc.prepare (sr);
+    auto level=[&](float amp){
+      double e=0; int n=(int)(1.0*sr);
+      for(int i=0;i<n;i++){
+        float v=amp*(0.7f*sin(2*M_PI*140*i/sr)+0.5f*sin(2*M_PI*700*i/sr));
+        v=vc.process(v);
+        if(i>(int)(0.5*sr)) e+=v*v;
+      }
+      return 10*log10(e/(0.5*n)+1e-20);
+    };
+    double lo=level(0.03f), hi=level(0.5f);
+    printf("voicecomp: quiet %.1f dB, loud %.1f dB, delta %.1f dB (voice delta ~24 dB, want < 12)\n",lo,hi,hi-lo);}
+    // interpolation: old (uploaded) ordering vs corrected, 1 kHz sine at 16 kHz -> 48 kHz
   { double isr=16000,hsr=48000;int D=3;std::vector<double> xs(2000);for(int i=0;i<2000;i++)xs[i]=sin(2*M_PI*1000*i/isr);
     double eo=0,en=0,ref=0;int cnt=0;
     for(int n=10;n<1990;n++){ // internal sample n newest

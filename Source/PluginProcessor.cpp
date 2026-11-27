@@ -4,18 +4,14 @@
 
 namespace
 {
-    // Talker program -> internal engine mapping. Nu Vo + Talk Box are the
-    // fidelity-critical engines; the others are honest v1s to be tuned
-    // against the reference video.
+    // Robot-Rocket-style retro Talker: only the two classic programs, both on
+    // the LPC engine. Nu Vo = intelligible (sibilant sounds pass through),
+    // Talk Box = the classic dark talkbox sound.
     struct ProgSpec { int mode; float cons, formant, drive, lpfHz; };
-    constexpr ProgSpec kPrograms[6] =
+    constexpr ProgSpec kPrograms[2] =
     {
-        { 2, 1.00f, 12.f, 0.0f,  7200.f },  // Nu Vo     (ref: strong sibilance shoulder)
-        { 3, 0.70f,  0.f, 0.0f, 20000.f },  // Wha Nu    (voice-controlled wah, v1)
-        { 2, 1.00f, -5.f, 0.9f, 20000.f },  // Tazmania  (v1: distorted, down-shifted bank)
-        { 0, 0.85f,  0.f, 0.2f,  5000.f },  // Talk Box  (ref: dark top but real HF air)
-        { 0, 1.00f,  7.f, 0.5f, 20000.f },  // Alien     (v1: LPC, formant up, noisy)
-        { 2, 0.70f,  3.f, 0.2f, 20000.f },  // Auto Talk (v1)
+        { 1, 1.00f, 0.f, 0.0f, 7200.f },   // Nu Vo     (ref: strong sibilance shoulder)
+        { 0, 0.85f, 0.f, 0.2f, 5000.f },   // Talk Box  (ref: dark top but real HF air)
     };
 }
 
@@ -41,7 +37,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
     juce::AudioProcessorValueTreeState::ParameterLayout l;
 
     l.add (std::make_unique<juce::AudioParameterChoice> (ParameterID { "program", 1 }, "Program",
-             juce::StringArray { "Nu Vo", "Wha Nu", "Tazmania", "Talk Box", "Alien", "Auto Talk" }, 0));
+             juce::StringArray { "Nu Vo", "Talk Box" }, 0));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "voice", 1 }, "Voice",
                juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.7f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "source", 1 }, "Source",
@@ -88,7 +84,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     keyboardState.processNextMidiBuffer (midi, 0, numSamples, true);
 
-    const auto& pk = kPrograms[(int) pProgram->load() % 6];
+    const auto& pk = kPrograms[(int) pProgram->load() % 2];
     core.setParams (pk.mode, pk.cons, pk.formant, pk.drive);
     core.setOutLp (pk.lpfHz);
     const bool useSynth = pSynth->load() > 0.5f;
