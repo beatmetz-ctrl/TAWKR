@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
 #include <cmath>
 #include <algorithm>
 
@@ -220,6 +221,9 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
         pFade[(size_t) i] = 0.5f - 0.5f * (float) std::cos (kPi * (double) i / 63.0);
     pitchHzSm = 0.f;
     pitchHz.store (0.f);
+    vRms = 0.f;
+    cRms = 0.f;
+    vRmsCoef = (float) (1.0 - std::exp (-1.0 / (0.150 * hostSr)));
     vRms = 0.f;
     vRmsCoef = (float) (1.0 - std::exp (-1.0 / (0.150 * hostSr)));
 
@@ -699,6 +703,8 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
 
     const int numSamples = buffer.getNumSamples();
+    const int numSamples = buffer.getNumSamples();
+    float vSum = 0.f, cSum = 0.f;
     float vSum = 0.f;
 
     // inputs
@@ -723,6 +729,9 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     {
         const float c0 = cL[s];
         const float c1 = cR[s];
+        const float v  = vL != nullptr ? 0.5f * (vL[s] + vR[s]) : 0.f;
+        vSum += v * v;
+        cSum += c0 * c0 + c1 * c1;
         const float v  = vL != nullptr ? 0.5f * (vL[s] + vR[s]) : 0.f;
         vSum += v * v;
 
@@ -785,6 +794,20 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
         const float o0 = numOut > 1 ? yOut[0] : 0.5f * (yOut[0] + yOut[1]);
         outBus.getWritePointer (0)[s] = o0;
+    // voice level meter for the GUI
+    vRms += (std::sqrt (vSum / (float) juce::jmax (1, numSamples)) - vRms) * vRmsCoef;
+    voiceLevel.store (20.0f * std::log10 (juce::jmax (vRms, 1e-6f)));
+
+    // carrier level meter for the GUI
+    cRms += (std::sqrt (cSum / (float) juce::jmax (1, 2 * numSamples)) - cRms) * vRmsCoef;
+    carrierLevel.store (20.0f * std::log10 (juce::jmax (cRms, 1e-6f)));
+
+    // band envelopes for the GUI spectrum (both channels read the same atomics)
+    for (int i = 0; i < kNumBands; ++i)
+    {
+        bandEnv[i].store (juce::jlimit (0.0f, 4.0f, vBand[i].env));
+        cBandEnv[i].store (juce::jlimit (0.0f, 4.0f, ch[0].cBand[i].env));
+    }
         if (numOut > 1)
             outBus.getWritePointer (1)[s] = yOut[1];
     }
@@ -809,6 +832,12 @@ void TalkerAudioProcessor::setStateInformation (const void* data, int sizeInByte
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+}
+
+//==============================================================================
+juce::AudioProcessorEditor* TalkerAudioProcessor::createEditor()
+{
+    return new TalkerAudioProcessorEditor (*this);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

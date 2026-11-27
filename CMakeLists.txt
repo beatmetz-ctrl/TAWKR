@@ -25,7 +25,9 @@ juce_add_plugin(TalkerLPC
 
 target_sources(TalkerLPC PRIVATE
     Source/PluginProcessor.cpp
-    Source/PluginProcessor.h)
+    Source/PluginProcessor.h
+    Source/PluginEditor.cpp
+    Source/PluginEditor.h)
 
 target_compile_definitions(TalkerLPC PUBLIC
     JUCE_WEB_BROWSER=0

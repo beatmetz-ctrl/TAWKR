@@ -22,7 +22,7 @@ public:
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using juce::AudioProcessor::processBlock;
 
-    juce::AudioProcessorEditor* createEditor() override { return new juce::GenericAudioProcessorEditor (*this); }
+    juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "TalkerLPC"; }
@@ -41,14 +41,17 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
-    // live read-outs for the GUI
-    std::atomic<float> pitchHz { 0.f };      // detected pitch (Hz), 0 = unvoiced
-    std::atomic<float> voiceLevel { 0.f };   // voice input level (dB)
-
-private:
     static constexpr int kMaxOrder = 16;
     static constexpr int kNumBands = 16;
 
+    // live read-outs for the GUI
+    std::atomic<float> pitchHz { 0.f };      // detected pitch (Hz), 0 = unvoiced
+    std::atomic<float> voiceLevel { 0.f };   // voice input level (dB)
+    std::atomic<float> carrierLevel { 0.f }; // carrier input level (dB)
+    std::atomic<float> bandEnv[kNumBands] {};   // voice band envelopes (0..1)
+    std::atomic<float> cBandEnv[kNumBands] {};  // carrier band envelopes (0..1)
+
+private:
     enum Mode { TalkBox = 0, NuVo = 1, Vocoder = 2 };
 
     //--------------------------------------------------------------------------
@@ -176,8 +179,7 @@ private:
 
     // two synthesis channels (L/R)
     Synth ch[2];
-
-    float vRms = 0.f, vRmsCoef = 0.f;
+    float vRms = 0.f, vRmsCoef = 0.f, cRms = 0.f;
     uint32_t rngN = 22222u, rngD = 777u;
     juce::SmoothedValue<float> outGain;
 
