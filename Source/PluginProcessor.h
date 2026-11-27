@@ -65,6 +65,7 @@ private:
         void reset() noexcept { z1 = z2 = 0.f; }
 
         void setLowpass (double fs, double f, double q);
+        void setBandpass (double fs, double f, double q);
         void setPeak (double fs, double f, double q, double gainDb);
         void setHighShelf (double fs, double f, double q, double gainDb);
 
@@ -84,16 +85,23 @@ private:
 
     // parameters
     std::atomic<float> *pMode = nullptr, *pOrder = nullptr, *pVuv = nullptr, *pNoise = nullptr,
-                       *pGate = nullptr, *pDrive = nullptr, *pHw = nullptr, *pOut = nullptr,
-                       *pFormant = nullptr, *pSaw = nullptr, *pGlide = nullptr, *pDetune = nullptr;
+                       *pGate = nullptr, *pDrive = nullptr, *pSib = nullptr, *pDry = nullptr,
+                       *pHw = nullptr, *pOut = nullptr, *pFormant = nullptr, *pSaw = nullptr,
+                       *pGlide = nullptr, *pDetune = nullptr;
 
     // rates
     double hostSr = 44100.0, intSr = 16000.0;
     int decim = 3, phase = 0;
-    float prevOut = 0.f, curOut = 0.f;
+    float outHist[4] = {};   // recent internal outputs, newest at [0] (cubic interpolation)
 
-    // host-rate anti-alias / anti-image filters (4th order Butterworth as 2 biquads)
-    Biquad lpV[2], lpC[2], lpO[2];
+    // host-rate anti-alias / anti-image filters (4th / 6th order Butterworth)
+    Biquad lpV[2], lpC[2], lpO[3];
+
+    // sibilance recovery (host rate)
+    Biquad sibVbp, sibCbp;
+    float sibEnv = 0.f, sibRms = 0.f, sibAtk = 0.f, sibRel = 0.f, sibSlow = 0.f;
+    float sibDelay[64] = {};
+    int sibDpos = 0, sibDlen = 0;
 
     // internal-rate tone shaping
     Biquad peak, shelf;
@@ -104,7 +112,7 @@ private:
     float lagWin[kMaxOrder + 1] {};
     float winEnergy = 1.f;
     float wn = 1e-4f;
-    float preEmph = 0.9f, voicePrev = 0.f, deemPrev = 0.f;
+    float voicePrev = 0.f, deemPrev = 0.f;
     int lastMode = -1;
 
     // synthesis state
@@ -112,9 +120,15 @@ private:
     float gainCur = 0.f, gainTgt = 0.f, uCur = 0.f, uTgt = 0.f, envC = 0.f;
     float kSm = 0.01f, gSm = 0.01f, uSm = 0.01f, envCoef = 0.001f, envAtk = 0.2f;
 
+    // gate with attack/release + click-free mode transitions
+    float gateTgt = 0.f, gateCur = 0.f, gAtk = 0.f, gRel = 0.f;
+    float preEmphCur = 0.90f, preEmphTgt = 0.90f;
+    float peakGainCur = 0.f, peakGainTgt = 0.f, shelfGainCur = 0.f, shelfGainTgt = 0.f;
+
     // cached parameter values
     int order = 12;
-    float sens = 0.5f, gateDb = -60.f, noiseGain = 1.f, driveAmt = 0.f, formantSt = 0.f;
+    float sens = 0.5f, gateDb = -60.f, noiseGain = 1.f, driveAmt = 0.f, sibAmt = 0.35f, formantSt = 0.f;
+    float dryAmt = 0.f;
     float glideMs = 0.f, detuneCt = 0.f;
     bool hardware = false, useSaw = false;
 
