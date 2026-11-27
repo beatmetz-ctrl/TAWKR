@@ -81,43 +81,64 @@ private:
         float env = 0.f;
     };
 
+    // one synthesis channel (L/R). The LPC analysis runs once on the (mono)
+    // voice; each channel keeps its own lattice, excitation and output filters.
+    struct Synth
+    {
+        // lattice + excitation state
+        float bState[kMaxOrder + 1] = {};
+        float envC = 0.f, deemPrev = 0.f;
+        float fwState[kMaxOrder] = {};
+        float fwLam = 0.f;
+
+        // host-rate carrier anti-alias + output anti-image filters + cubic history
+        Biquad lpC[2], lpO[3];
+        float outHist[4] = {};
+
+        // sibilance carrier band + delay
+        Biquad sibCbp;
+        float sibDelay[64] = {};
+        int sibDpos = 0;
+
+        // vocoder carrier bands
+        Band cBand[kNumBands];
+    };
+
     //--------------------------------------------------------------------------
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     void applyMode (int mode);
     void analyse();
     float detectPitch();                       // normalised ACF pitch confidence, 0..1
-    float step (float voice, float carrier);   // runs at the internal (~16 kHz) rate
+    void step (float voice, float cL, float cR, float& yL, float& yR);  // internal rate
     float rand01() noexcept;
 
     // parameters
     std::atomic<float> *pMode = nullptr, *pOrder = nullptr, *pForm = nullptr, *pVuv = nullptr,
                        *pNoise = nullptr, *pGate = nullptr, *pDrive = nullptr, *pSib = nullptr,
-                       *pDry = nullptr, *pHw = nullptr, *pOut = nullptr;
+                       *pDry = nullptr, *pWidth = nullptr, *pHw = nullptr, *pOut = nullptr;
 
     // rates
     double hostSr = 44100.0, intSr = 16000.0;
     int decim = 3, phase = 0;
-    float outHist[4] = {};   // recent internal outputs, newest at [0] (for cubic interpolation)
 
-    // host-rate anti-alias / anti-image filters (Butterworth)
-    Biquad lpV[2], lpC[2], lpO[3];
+    // voice anti-alias filters (host rate, mono analysis)
+    Biquad lpV[2];
 
-    // sibilance recovery (host rate)
-    Biquad sibVbp, sibCbp;
+    // sibilance recovery (host rate): voice envelope shared, carrier band per channel
+    Biquad sibVbp;
     float sibEnv = 0.f, sibRms = 0.f, sibAtk = 0.f, sibRel = 0.f, sibSlow = 0.f;
-    float sibDelay[64] = {};
-    int sibDpos = 0, sibDlen = 0;
+    int sibDlen = 0;
 
-    // vocoder mode: 16 log-spaced bands (internal rate)
+    // vocoder mode: 16 log-spaced bands (internal rate); voice bands shared
     static constexpr int kNumBands = 16;
-    Band vBand[kNumBands], cBand[kNumBands];
+    Band vBand[kNumBands];
     float bandEdge[kNumBands + 1] = {};
     float bandAtk = 0.f, bandRel = 0.f, modeW = 0.f;
     int curMode = 0;
 
-    // internal-rate tone shaping
-    Biquad peak, shelf;
+    // internal-rate tone shaping (per channel)
+    Biquad peak[2], shelf[2];
 
     // analysis
     int winLen = 320, hopSize = 160, hopCount = 0, wpos = 0;
@@ -125,7 +146,7 @@ private:
     float lagWin[kMaxOrder + 1] {};
     float winEnergy = 1.f;
     float wn = 1e-4f;
-    float voicePrev = 0.f, deemPrev = 0.f;
+    float voicePrev = 0.f;   // pre-emphasis history (analysis)
     int lastMode = -1;
 
     // pitch detection (normalised autocorrelation over a longer window)
@@ -136,12 +157,10 @@ private:
 
     // formant shift (all-pass warping of the reflection coefficients)
     double pascal[kMaxOrder + 1][kMaxOrder + 1] = {};
-    float fwState[kMaxOrder] = {};
-    float fwLam = 0.f;
 
-    // synthesis state
-    float kCur[kMaxOrder + 1] {}, kTgt[kMaxOrder + 1] {}, bState[kMaxOrder + 1] {};
-    float gainCur = 0.f, gainTgt = 0.f, uCur = 0.f, uTgt = 0.f, envC = 0.f;
+    // synthesis state shared by both channels (one mono analysis drives both)
+    float kCur[kMaxOrder + 1] {}, kTgt[kMaxOrder + 1] {};
+    float gainCur = 0.f, gainTgt = 0.f, uCur = 0.f, uTgt = 0.f;
     float kSm = 0.01f, gSm = 0.01f, uSm = 0.01f, envCoef = 0.001f;
 
     // gate with attack/release + click-free mode transitions
@@ -152,8 +171,11 @@ private:
     // cached parameter values
     int order = 12;
     float sens = 0.5f, gateDb = -60.f, noiseGain = 1.f, driveAmt = 0.f, sibAmt = 0.35f,
-          formShift = 0.f, dryAmt = 0.f;
+          formShift = 0.f, dryAmt = 0.f, widthAmt = 0.5f;
     bool hardware = false;
+
+    // two synthesis channels (L/R)
+    Synth ch[2];
 
     float vRms = 0.f, vRmsCoef = 0.f;
     uint32_t rngN = 22222u, rngD = 777u;
