@@ -30,3 +30,7 @@ Thumbs.db
 
 # Cline internals
 .cline/
+# reference sources / zip extracts
+_mda*/
+_zip*/
+*.tar.bz2
