@@ -1,11 +1,11 @@
-#pragma once
+﻿#pragma once
 
 #include "PluginProcessor.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <array>
 #include <memory>
 
-// 70s studio-gear look: walnut cheeks, dark faceplate, brushed metal knobs, amber lamps.
+// 70s studio-gear look: walnut cheeks, brushed metal faceplate, bakelite knobs, schwarzblau lettering, amber lamps.
 class RetroLookAndFeel : public juce::LookAndFeel_V4
 {
 public:

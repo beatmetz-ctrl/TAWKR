@@ -1,5 +1,5 @@
-cmake_minimum_required(VERSION 3.22)
-project(TalkerLPC VERSION 0.4.0)
+﻿cmake_minimum_required(VERSION 3.22)
+project(TalkerLPC VERSION 0.4.1)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,7 +17,7 @@ juce_add_plugin(TalkerLPC
     PLUGIN_MANUFACTURER_CODE Mtbt
     PLUGIN_CODE Tlkr
     FORMATS VST3
-    PRODUCT_NAME "TalkerLPC"
+    PRODUCT_NAME "TAWKR"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
@@ -42,3 +42,13 @@ target_link_libraries(TalkerLPC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# offline A/B renderer: renders one program's engine over a voice WAV file
+add_executable(abrender test/abrender.cpp)
+target_compile_features(abrender PRIVATE cxx_std_17)
+
+# offline DSP regression tests (JUCE-free core)
+add_executable(harness test/harness.cpp)
+target_compile_features(harness PRIVATE cxx_std_17)
+add_executable(stress test/stress.cpp)
+target_compile_features(stress PRIVATE cxx_std_17)

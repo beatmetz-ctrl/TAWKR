@@ -7,15 +7,15 @@ namespace
     // Talker program -> internal engine mapping. Nu Vo + Talk Box are the
     // fidelity-critical engines; the others are honest v1s to be tuned
     // against the reference video.
-    struct ProgSpec { int mode; float cons, formant, drive; };
+    struct ProgSpec { int mode; float cons, formant, drive, lpfHz; };
     constexpr ProgSpec kPrograms[6] =
     {
-        { 2, 0.85f, 12.f, 0.0f },   // Nu Vo     (15-band bank; +12 st: factory x2 shift)
-        { 3, 0.70f,  0.f, 0.0f },   // Wha Nu    (voice-controlled wah, v1)
-        { 2, 1.00f, -5.f, 0.9f },   // Tazmania  (v1: distorted, down-shifted bank)
-        { 0, 0.60f,  0.f, 0.2f },   // Talk Box  (LPC)
-        { 0, 1.00f,  7.f, 0.5f },   // Alien     (v1: LPC, formant up, noisy)
-        { 2, 0.70f,  3.f, 0.2f },   // Auto Talk (v1)
+        { 2, 1.00f, 12.f, 0.0f,  7200.f },  // Nu Vo     (ref: strong sibilance shoulder)
+        { 3, 0.70f,  0.f, 0.0f, 20000.f },  // Wha Nu    (voice-controlled wah, v1)
+        { 2, 1.00f, -5.f, 0.9f, 20000.f },  // Tazmania  (v1: distorted, down-shifted bank)
+        { 0, 0.85f,  0.f, 0.2f,  5000.f },  // Talk Box  (ref: dark top but real HF air)
+        { 0, 1.00f,  7.f, 0.5f, 20000.f },  // Alien     (v1: LPC, formant up, noisy)
+        { 2, 0.70f,  3.f, 0.2f, 20000.f },  // Auto Talk (v1)
     };
 }
 
@@ -90,6 +90,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     const auto& pk = kPrograms[(int) pProgram->load() % 6];
     core.setParams (pk.mode, pk.cons, pk.formant, pk.drive);
+    core.setOutLp (pk.lpfHz);
     const bool useSynth = pSynth->load() > 0.5f;
     const bool bypassed = pBypass->load() > 0.5f;
     const float vGain = 2.f * pVoice->load();

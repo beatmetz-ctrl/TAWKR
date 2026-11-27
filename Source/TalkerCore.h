@@ -150,6 +150,19 @@ public:
         gain = 0.009f;
     }
 
+    // optional output low-pass (reference Nu Vo is hard-limited to ~5.3 kHz)
+    void setOutLp (float hz, double sampleRate)
+    {
+        if (hz == outLpHz && sampleRate == lpSr) return;
+        outLpHz = hz;
+        lpSr = sampleRate;
+        if (hz < 19000.0f)
+        {
+            olp[0].lowpass (sampleRate, hz, 0.9);
+            olp[1].lowpass (sampleRate, hz, 0.9);
+        }
+    }
+
     void process (float voice, float cL, float cR, float& yL, float& yR) noexcept
     {
         const float dV = voice - prevV;                 // first difference
@@ -195,6 +208,7 @@ public:
         const float cg = ramp (cGate, 0.002f, 0.020f);
 
         yL = oL * cg; yR = oR * cg;
+        if (outLpHz < 19000.0f) { yL = olp[0].process (yL); yR = olp[1].process (yR); }
     }
 
 private:
@@ -215,6 +229,9 @@ private:
     struct Band { Stage voice, car[2]; float env = 0.f, rel = 0.f; };
 
     Band bands[kNumBands];
+    Biquad olp[2];
+    float outLpHz = 20000.f;
+    double lpSr = 0.0;
     float hfEnv = 0.f, hfRel = 0.003f, gain = 0.009f;
     float prevV = 0.f, prevCL = 0.f, prevCR = 0.f;
     float vz0 = 0.f, vz1 = 0.f, cz0L = 0.f, cz1L = 0.f, cz0R = 0.f, cz1R = 0.f;
@@ -332,7 +349,8 @@ public:
             c.lpC[1].lowpass (hostSr, fc, 1.3066);
             for (int i = 0; i < 3; ++i) c.lpO[i].lowpass (hostSr, fc, q6[i]);
             c.sibHp.highpass (hostSr, 6000.0, 0.7);
-            c.lpC[0].reset(); c.lpC[1].reset(); c.sibHp.reset();
+            c.sibLp.lowpass (hostSr, 8500.0, 1.0);
+            c.lpC[0].reset(); c.lpC[1].reset(); c.sibHp.reset(); c.sibLp.reset();
             for (auto& f : c.lpO) f.reset();
             std::fill (std::begin (c.b), std::end (c.b), 0.f);
             std::fill (std::begin (c.hist), std::end (c.hist), 0.f);
@@ -361,6 +379,8 @@ public:
         cAtk = coefFor (0.002, hostSr);
         cRel = coefFor (0.060, hostSr);
         cGateCur = cGateTgt = 0.f;
+        outLp[0].reset();
+        outLp[1].reset();
     }
 
     // mode 0 = TalkBox (LPC), 1 = NuVo (LPC), 2 = bank vocoder,
@@ -371,7 +391,7 @@ public:
         consonants = std::min (1.f, std::max (0.f, consonants));
         sens      = consonants;
         noiseGain = 0.5f + consonants;
-        sibAmt    = 0.6f * consonants;
+        sibAmt    = consonants;   // ref Talk Box air is prominent: full-strength sibilance path
         formantSt = formant;
         driveAmt  = drive;
         if (newMode == 2)
@@ -383,6 +403,20 @@ public:
         {
             mode = newMode;
             applyMode (newMode != 0);   // NuVo voicing for the LPC modes
+        }
+    }
+
+    // optional output low-pass for the LPC path (Talk Box reference is dark above ~5 kHz)
+    void setOutLp (float hz)
+    {
+        if (hz == outLpHz && outLpSr == hostSr) return;
+        outLpHz = hz;
+        outLpSr = hostSr;
+        voc.setOutLp (hz, hostSr);   // bank vocoder path honours the same ceiling
+        if (hz < 19000.0f)
+        {
+            outLp[0].lowpass (hostSr, hz, 0.9);
+            outLp[1].lowpass (hostSr, hz, 0.9);
         }
     }
 
@@ -459,7 +493,9 @@ public:
                     + t * ((2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3)
                     + t * (3.0f * (p1 - p2) + (p3 - p0)))));
             v = c.lpO[2].process (c.lpO[1].process (c.lpO[0].process (v)));
-            v += sibLevel * c.sibHp.process (noise());
+            if (outLpHz < 19000.0f) v = outLp[ci].process (v);
+            // sibilance sits above the output ceiling in the reference, add it after
+            v += sibLevel * c.sibLp.process (c.sibHp.process (noise()));
             y[ci] = v;
         }
         outL = y[0];
@@ -469,7 +505,7 @@ public:
 private:
     struct Chan
     {
-        Biquad lpC[2], lpO[3], peak, shelf, sibHp;
+        Biquad lpC[2], lpO[3], peak, shelf, sibHp, sibLp;
         float b[kMaxOrder + 1] = {};
         float hist[4] = {};
         float envC = 0.f, deem = 0.f;
@@ -495,8 +531,8 @@ private:
         }
         for (auto& c : ch)
         {
-            c.peak.peak (intSr, 1100.0, 0.9, nuvo ? 0.0 : 4.0);
-            c.shelf.highShelf (intSr, 3500.0, 0.7, nuvo ? 4.0 : 0.0);
+            c.peak.peak (intSr, 1100.0, 0.9, nuvo ? 0.0 : 2.0);
+            c.shelf.highShelf (intSr, 3500.0, 0.7, nuvo ? 4.0 : 3.0);
         }
     }
 
@@ -684,6 +720,9 @@ private:
     float floorDb = -60.f;
     float vPow = 0.f, vPowTgt = 0.f, oPow = 0.f, corrCur = 1.f, powCoef = 0.01f, corrUp = 0.001f, corrDown = 0.01f;
 
+    Biquad outLp[2];
+    float outLpHz = 20000.f;
+    double outLpSr = 0.0;
     float sens = 0.6f, noiseGain = 1.1f, sibAmt = 0.36f, formantSt = 0.f, driveAmt = 0.2f;
     float cGateCur = 0.f, cGateTgt = 0.f, cAtk = 0.01f, cRel = 0.001f;
     float mLevel = 0.f, mVoiced = 0.f, mUnvoiced = 0.f;

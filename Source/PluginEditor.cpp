@@ -1,4 +1,4 @@
-#include "PluginEditor.h"
+﻿#include "PluginEditor.h"
 #include <cmath>
 
 using juce::Colour;
@@ -10,6 +10,7 @@ namespace
     const Colour cream  { 0xfff2e3c2 };
     const Colour amber  { 0xffe8a33d };
     const Colour orange { 0xffd9531e };
+    const Colour navy   { 0xff152238 };   // schwarzblau lettering
 
     juce::Font sansBold (float h)
     {
@@ -49,10 +50,10 @@ namespace
 //==============================================================================
 RetroLookAndFeel::RetroLookAndFeel()
 {
-    setColour (juce::Slider::textBoxTextColourId, cream);
+    setColour (juce::Slider::textBoxTextColourId, navy);
     setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
-    setColour (juce::Label::textColourId, cream);
+    setColour (juce::Label::textColourId, navy);
 }
 
 void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos,
@@ -64,7 +65,7 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
     const auto c = sq.getCentre();
     const float R = size * 0.5f;
 
-    g.setColour (Colour (0xffd8c9a8).withAlpha (0.85f));
+    g.setColour (navy.withAlpha (0.7f));
     for (int i = 0; i <= 10; ++i)
     {
         const float a = startA + (endA - startA) * (float) i / 10.f;
@@ -75,7 +76,7 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
                     (i % 5 == 0) ? 1.8f : 1.1f);
     }
 
-    const float knobR = R * 0.68f;
+    const float knobR = R * 0.58f;
 
     g.setColour (juce::Colours::black.withAlpha (0.45f));
     g.fillEllipse (Rectangle<float> (knobR * 2.15f, knobR * 2.15f).withCentre ({ c.x, c.y + size * 0.03f }));
@@ -84,26 +85,25 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
                                              Colour (0xff15110e), c.x, c.y + knobR, false));
     g.fillEllipse (Rectangle<float> (knobR * 2.f, knobR * 2.f).withCentre (c));
 
-    const float capR = knobR * 0.84f;
-    g.setGradientFill (juce::ColourGradient (Colour (0xffeee5d0), c.x - capR * 0.45f, c.y - capR * 0.55f,
-                                             Colour (0xff85795f), c.x + capR * 0.75f, c.y + capR * 0.85f, true));
+    const float capR = knobR * 0.90f;   // bakelite: one dark glossy body, no metal cap
+
+    g.setGradientFill (juce::ColourGradient (Colour (0xff4a2f1c), c.x - capR * 0.4f, c.y - capR,
+                                             Colour (0xff0f0804), c.x + capR * 0.3f, c.y + capR, true));
     g.fillEllipse (Rectangle<float> (capR * 2.f, capR * 2.f).withCentre (c));
 
-    for (int i = 1; i <= 7; ++i)
-    {
-        g.setColour ((i % 2 ? juce::Colours::white : juce::Colours::black).withAlpha (0.07f));
-        const float rr = capR * (float) i / 7.5f;
-        g.drawEllipse (Rectangle<float> (rr * 2.f, rr * 2.f).withCentre (c), 0.8f);
-    }
-    g.setColour (Colour (0xff1a1410).withAlpha (0.8f));
-    g.drawEllipse (Rectangle<float> (capR * 2.f, capR * 2.f).withCentre (c), 1.2f);
+    g.setColour (juce::Colours::white.withAlpha (0.10f));
+    g.fillEllipse (Rectangle<float> (capR * 1.1f, capR * 0.7f).withCentre ({ c.x - capR * 0.3f, c.y - capR * 0.5f }));
+    g.setColour (juce::Colours::white.withAlpha (0.16f));
+    g.drawEllipse (Rectangle<float> (capR * 2.f, capR * 2.f).withCentre (c), 1.0f);
+    g.setColour (Colour (0xff000000).withAlpha (0.55f));
+    g.drawEllipse (Rectangle<float> (capR * 2.f - 1.2f, capR * 2.f - 1.2f).withCentre (c), 1.0f);
 
     const float a = startA + pos * (endA - startA);
     juce::Path p;
     p.startNewSubPath (c.x + std::sin (a) * capR * 0.22f, c.y - std::cos (a) * capR * 0.22f);
     p.lineTo          (c.x + std::sin (a) * capR * 0.92f, c.y - std::cos (a) * capR * 0.92f);
-    g.setColour (orange);
-    g.strokePath (p, juce::PathStrokeType (juce::jmax (2.5f, size * 0.035f),
+    g.setColour (cream);
+    g.strokePath (p, juce::PathStrokeType (juce::jmax (2.2f, size * 0.030f),
                                            juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
@@ -112,15 +112,15 @@ void RetroLookAndFeel::drawToggleButton (Graphics& g, juce::ToggleButton& b, boo
     const auto r = b.getLocalBounds().toFloat().reduced (2.f);
     const bool on = b.getToggleState();
 
-    g.setGradientFill (juce::ColourGradient (Colour (0xff4d463f), r.getX(), r.getY(),
-                                             Colour (0xff25211d), r.getX(), r.getBottom(), false));
+    g.setGradientFill (juce::ColourGradient (Colour (0xffb7bbc0), r.getX(), r.getY(),
+                                             Colour (0xff878c93), r.getX(), r.getBottom(), false));
     g.fillRoundedRectangle (r, 6.f);
-    g.setColour (Colour (0xff9a8c78).withAlpha (highlighted ? 1.f : 0.7f));
+    g.setColour (navy.withAlpha (highlighted ? 0.95f : 0.65f));
     g.drawRoundedRectangle (r, 6.f, 1.2f);
 
     drawLamp (g, { r.getX() + r.getHeight() * 0.6f, r.getCentreY() }, r.getHeight() * 0.2f, amber, on ? 1.f : 0.f);
 
-    g.setColour (cream);
+    g.setColour (navy);
     g.setFont (sansBold (r.getHeight() * 0.36f).withExtraKerningFactor (0.08f));
     g.drawText (b.getButtonText(), r.withTrimmedLeft (r.getHeight() * 1.15f),
                 juce::Justification::centredLeft, false);
@@ -142,13 +142,13 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
         k.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 16);
         k.slider.setRotaryParameters (juce::degreesToRadians (225.f), juce::degreesToRadians (495.f), true);
-        k.slider.setColour (juce::Slider::textBoxTextColourId, cream);
+        k.slider.setColour (juce::Slider::textBoxTextColourId, navy);
         k.slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
         k.slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
 
         k.label.setText (defs[i].name, juce::dontSendNotification);
         k.label.setJustificationType (juce::Justification::centred);
-        k.label.setColour (juce::Label::textColourId, amber);
+        k.label.setColour (juce::Label::textColourId, navy);
         k.label.setInterceptsMouseClicks (false, false);
 
         addAndMakeVisible (k.slider);
@@ -183,7 +183,7 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     keyboard.setLowestVisibleKey (36);
     keyboard.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, cream);
     keyboard.setColour (juce::MidiKeyboardComponent::blackNoteColourId, Colour (0xff1c1713));
-    keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, Colour (0xff6e6254));
+    keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, Colour (0xff8b9097));
     keyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, amber.withAlpha (0.25f));
     keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, orange.withAlpha (0.7f));
     keyboard.setColour (juce::MidiKeyboardComponent::shadowColourId, juce::Colours::black.withAlpha (0.4f));
@@ -248,6 +248,7 @@ void TalkerEditor::resized()
         auto& k = knobs[i];
         k.label.setFont (sansBold (12.f * s));
         k.label.setBounds (c.removeFromTop ((int) (20.f * s)));
+        c.removeFromBottom ((int) (16.f * s));   // smaller bakelite knobs
         k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, (int) (90.f * s), (int) (18.f * s));
         k.slider.setBounds (c);
     }
@@ -284,24 +285,33 @@ void TalkerEditor::paint (Graphics& g)
     drawWood (all.withLeft (all.getRight() - wood));
 
     const auto face = all.reduced (wood, 0.f);
-    g.setGradientFill (juce::ColourGradient (Colour (0xff35302b), 0.f, face.getY(),
-                                             Colour (0xff1a1613), 0.f, face.getBottom(), false));
+    g.setGradientFill (juce::ColourGradient (Colour (0xffa9aeb4), 0.f, face.getY(),
+                                             Colour (0xff767c84), 0.f, face.getBottom(), false));
     g.fillRect (face);
-    g.setColour (Colour (0xff7a6d5c).withAlpha (0.55f));
+    {   // horizontal brushed streaks
+        juce::Random rnd (7);
+        for (float y = face.getY(); y < face.getBottom(); y += 1.5f * s)
+        {
+            g.setColour ((rnd.nextBool() ? juce::Colours::white : juce::Colours::black)
+                             .withAlpha (0.04f + 0.05f * rnd.nextFloat()));
+            g.drawLine (face.getX(), y, face.getRight(), y + (rnd.nextFloat() - 0.5f) * 2.f, 1.f);
+        }
+    }
+    g.setColour (navy.withAlpha (0.30f));
     g.drawRect (face.reduced (4.f * s), 1.2f);
 
     // header
     const auto h = headerArea.toFloat();
     const auto titleArea = Rectangle<float> (h.getX() + 22.f * s, h.getY() + 4.f * s, 260.f * s, 50.f * s);
     g.setFont (serifTitle (44.f * s));
-    g.setColour (orange.withAlpha (0.85f));
-    g.drawText ("Talker", titleArea.translated (2.f * s, 2.f * s), juce::Justification::centredLeft, false);
-    g.setColour (cream);
-    g.drawText ("Talker", titleArea, juce::Justification::centredLeft, false);
+    g.setColour (juce::Colours::white.withAlpha (0.5f));
+    g.drawText ("TAWKR", titleArea.translated (1.5f * s, 1.5f * s), juce::Justification::centredLeft, false);
+    g.setColour (navy);
+    g.drawText ("TAWKR", titleArea, juce::Justification::centredLeft, false);
 
     g.setFont (sansBold (9.5f * s).withExtraKerningFactor (0.25f));
-    g.setColour (amber.withAlpha (0.9f));
-    g.drawText ("DIGITECH TALKER CLONE",
+    g.setColour (navy.withAlpha (0.9f));
+    g.drawText ("TALKBOX / VOCODER",
                 Rectangle<float> (h.getX() + 24.f * s, h.getY() + 54.f * s, 260.f * s, 14.f * s),
                 juce::Justification::centredLeft, false);
 
@@ -313,7 +323,7 @@ void TalkerEditor::paint (Graphics& g)
     drawLamp (g, { lx[2], ly }, lampR, amber, carr > 0.12f ? 1.f : 0.f);
 
     g.setFont (sansBold (8.f * s).withExtraKerningFactor (0.15f));
-    g.setColour (cream.withAlpha (0.75f));
+    g.setColour (navy.withAlpha (0.85f));
     const char* names[3] = { "VOICED", "UNVOICED", "CARRIER" };
     for (int i = 0; i < 3; ++i)
         g.drawText (names[i], Rectangle<float> (lx[i] - 32.f * s, ly + 12.f * s, 64.f * s, 12.f * s),
@@ -331,14 +341,24 @@ void TalkerEditor::paint (Graphics& g)
     }
 
     // short hint when something is missing
+    const bool synthOn = switches[2].button.getToggleState();
+    auto* scBus = proc.getBus (true, 1);
+    const bool scOn = scBus != nullptr && scBus->isEnabled();
     juce::String hint;
-    if (lvl < 0.04f)        hint = "NO VOICE SIGNAL - PUT THIS ON THE VOICE/MIC TRACK";
-    else if (carr < 0.04f)  hint = switches[2].button.getToggleState() ? "PLAY A KEY" : "NO SOURCE SIGNAL";
+    if (lvl < 0.04f)
+        hint = "NO VOICE SIGNAL - PUT THIS ON THE VOICE/MIC TRACK";
+    else if (carr < 0.04f)
+    {
+        if (synthOn)  hint = scOn ? "PLAY A KEY - OR SWITCH SOURCE TO INPUT" : "PLAY A KEY";
+        else          hint = scOn ? "NO SOURCE SIGNAL"
+                                  : "ROUTE SYNTH TO SIDESCHAIN + ACTIVATE IT IN THE PLUGIN HEADER";
+    }
     if (hint.isNotEmpty())
     {
         g.setFont (sansBold (8.5f * s).withExtraKerningFactor (0.12f));
-        g.setColour (Colour (0xffe0652a));
-        g.drawText (hint, Rectangle<float> (bx - 60.f * s, by + 10.f * s, bw + 60.f * s, 12.f * s),
+        g.setColour (Colour (0xffb34700));
+        g.drawText (hint, Rectangle<float> (face.getX() + 14.f * s, by + 10.f * s,
+                                            face.getWidth() - 28.f * s, 12.f * s),
                     juce::Justification::centredRight, false);
     }
 
@@ -346,7 +366,7 @@ void TalkerEditor::paint (Graphics& g)
     {
         g.setColour (juce::Colours::black.withAlpha (0.7f));
         g.drawLine (face.getX() + 10.f * s, y, face.getRight() - 10.f * s, y, 1.4f);
-        g.setColour (juce::Colours::white.withAlpha (0.07f));
+        g.setColour (juce::Colours::white.withAlpha (0.30f));
         g.drawLine (face.getX() + 10.f * s, y + 1.5f, face.getRight() - 10.f * s, y + 1.5f, 1.f);
     };
     groove ((float) headerArea.getBottom());
