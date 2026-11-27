@@ -83,6 +83,7 @@ TalkerAudioProcessor::TalkerAudioProcessor()
     pDrive = apvts.getRawParameterValue ("drive");
     pSib   = apvts.getRawParameterValue ("sib");
     pDry   = apvts.getRawParameterValue ("dry");
+    pWidth = apvts.getRawParameterValue ("width");
     pHw    = apvts.getRawParameterValue ("hw");
     pOut   = apvts.getRawParameterValue ("out");
     pFormant = apvts.getRawParameterValue ("formant");
@@ -117,6 +118,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
                juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.35f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "dry", 1 }, "Dry Blend",
                juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.f));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "width", 1 }, "Stereo Width",
+               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.5f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "glide", 1 }, "Glide",
                juce::NormalisableRange<float> (0.f, 1000.f, 1.f, 0.4f), 0.f, Attr().withLabel (" ms")));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "detune", 1 }, "Detune",
@@ -147,7 +150,6 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
     decim = juce::jmax (1, (int) std::lround (sampleRate / 16000.0));
     intSr = sampleRate / (double) decim;
     phase = 0;
-    std::fill (std::begin (outHist), std::end (outHist), 0.f);
 
     // analysis: 20 ms window, 10 ms hop (coefficients are refreshed every 10 ms)
     winLen  = juce::jmax (32, (int) std::lround (0.020 * intSr));
@@ -181,43 +183,54 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
 
     // anti-alias filters around the internal Nyquist (4th order Butterworth)
     const double fc = juce::jmin (7000.0, 0.45 * intSr);
-    for (auto* arr : { lpV, lpC })
-    {
-        arr[0].setLowpass (hostSr, fc, 0.5412);
-        arr[1].setLowpass (hostSr, fc, 1.3066);
-        arr[0].reset();
-        arr[1].reset();
-    }
+    lpV[0].setLowpass (hostSr, fc, 0.5412);
+    lpV[1].setLowpass (hostSr, fc, 1.3066);
+    lpV[0].reset();
+    lpV[1].reset();
 
-    // anti-image filter after upsampling: 6th order Butterworth (clearer top end)
+    // per-channel carrier anti-alias + output anti-image filters
     const double q6[3] = { 0.5176, 0.7071, 1.9319 };
-    for (int i = 0; i < 3; ++i)
+    for (int ci = 0; ci < 2; ++ci)
     {
-        lpO[i].setLowpass (hostSr, fc, q6[i]);
-        lpO[i].reset();
+        ch[ci].lpC[0].setLowpass (hostSr, fc, 0.5412);
+        ch[ci].lpC[1].setLowpass (hostSr, fc, 1.3066);
+        ch[ci].lpC[0].reset();
+        ch[ci].lpC[1].reset();
+        for (int i = 0; i < 3; ++i)
+        {
+            ch[ci].lpO[i].setLowpass (hostSr, fc, q6[i]);
+            ch[ci].lpO[i].reset();
+        }
+        std::fill (std::begin (ch[ci].outHist), std::end (ch[ci].outHist), 0.f);
     }
 
     // sibilance recovery: 4-8 kHz band of the voice, parallel HF excitation
     sibVbp.setBandpass (hostSr, 5600.0, 0.7);
-    sibCbp.setBandpass (hostSr, 5200.0, 0.6);
     sibVbp.reset();
-    sibCbp.reset();
     sibEnv = sibRms = 0.f;
     sibAtk  = (float) (1.0 - std::exp (-1.0 / (0.0015 * hostSr)));
     sibRel  = (float) (1.0 - std::exp (-1.0 / (0.045 * hostSr)));
     sibSlow = (float) (1.0 - std::exp (-1.0 / (0.080 * hostSr)));
-    std::fill (std::begin (sibDelay), std::end (sibDelay), 0.f);
-    sibDpos = 0;
     sibDlen = juce::jlimit (0, 63, decim);
+    for (int ci = 0; ci < 2; ++ci)
+    {
+        ch[ci].sibCbp.setBandpass (hostSr, 5200.0, 0.6);
+        ch[ci].sibCbp.reset();
+        std::fill (std::begin (ch[ci].sibDelay), std::end (ch[ci].sibDelay), 0.f);
+        ch[ci].sibDpos = 0;
+    }
 
-    peak.reset();
-    shelf.reset();
-
-    std::fill (std::begin (kCur),   std::end (kCur),   0.f);
-    std::fill (std::begin (kTgt),   std::end (kTgt),   0.f);
-    std::fill (std::begin (bState), std::end (bState), 0.f);
-    gainCur = gainTgt = uCur = uTgt = envC = 0.f;
-    voicePrev = deemPrev = 0.f;
+    for (int ci = 0; ci < 2; ++ci)
+    {
+        ch[ci].peak.reset();
+        ch[ci].shelf.reset();
+        std::fill (std::begin (ch[ci].bState), std::end (ch[ci].bState), 0.f);
+        ch[ci].envC = ch[ci].deemPrev = 0.f;
+    }
+    std::fill (std::begin (kCur), std::end (kCur), 0.f);
+    std::fill (std::begin (kTgt), std::end (kTgt), 0.f);
+    gainCur = gainTgt = uCur = uTgt = 0.f;
+    voicePrev = 0.f;
     noteCount = 0; sawEnv = 0.f; bendSemis = 0.f; oscPhase1 = oscPhase2 = 0.0;
 
     lastMode = -1;
@@ -227,8 +240,11 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
     preEmphCur  = preEmphTgt;
     peakGainCur = peakGainTgt;
     shelfGainCur = shelfGainTgt;
-    peak.setPeak (intSr, 1100.0, 0.9, peakGainTgt);
-    shelf.setHighShelf (intSr, 3500.0, 0.7, shelfGainTgt);
+    for (int ci = 0; ci < 2; ++ci)
+    {
+        ch[ci].peak.setPeak (intSr, 1100.0, 0.9, peakGainTgt);
+        ch[ci].shelf.setHighShelf (intSr, 3500.0, 0.7, shelfGainTgt);
+    }
 
     outGain.reset (hostSr, 0.02);
     outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
@@ -375,10 +391,13 @@ void TalkerAudioProcessor::analyse()
 }
 
 //==============================================================================
-// One sample at the internal rate
+// One sample at the internal rate. The LPC analysis runs once on the (mono)
+// voice; the synthesis runs twice - once per output channel - each with its
+// own excitation, lattice and output filters.
 //==============================================================================
-float TalkerAudioProcessor::step (float voice, float carrier)
+void TalkerAudioProcessor::step (float voice, float cL, float cR, float& yL, float& yR)
 {
+    // ---- analysis (mono, shared) ---------------------------------------------
     // pre-emphasis feeds the analysis only
     const float pre = voice - preEmphCur * voicePrev;
     voicePrev = voice;
@@ -406,67 +425,85 @@ float TalkerAudioProcessor::step (float voice, float carrier)
     if (std::abs (peakGainTgt - peakGainCur) > 0.01f)
     {
         peakGainCur += (peakGainTgt - peakGainCur) * 0.001f;
-        peak.setPeak (intSr, 1100.0, 0.9, peakGainCur);
+        for (int ci = 0; ci < 2; ++ci)
+            ch[ci].peak.setPeak (intSr, 1100.0, 0.9, peakGainCur);
     }
     if (std::abs (shelfGainTgt - shelfGainCur) > 0.01f)
     {
         shelfGainCur += (shelfGainTgt - shelfGainCur) * 0.001f;
-        shelf.setHighShelf (intSr, 3500.0, 0.7, shelfGainCur);
+        for (int ci = 0; ci < 2; ++ci)
+            ch[ci].shelf.setHighShelf (intSr, 3500.0, 0.7, shelfGainCur);
     }
 
-    // carrier -> roughly unit variance (with a floor so silence stays silent)
-    const float c2 = carrier * carrier;
-    envC += (c2 > envC ? envAtk : envCoef) * (c2 - envC);   // fast attack, slow release
-    const float cNorm = carrier / std::sqrt (envC + 1e-4f);
+    // carrier -> roughly unit variance (per channel, fast attack / slow release)
+    ch[0].envC += (cL * cL > ch[0].envC ? envAtk : envCoef) * (cL * cL - ch[0].envC);
+    ch[1].envC += (cR * cR > ch[1].envC ? envAtk : envCoef) * (cR * cR - ch[1].envC);
+    const float cNL = cL / std::sqrt (ch[0].envC + 1e-4f);
+    const float cNR = cR / std::sqrt (ch[1].envC + 1e-4f);
+    const float cNM = 0.5f * (cNL + cNR);
 
-    // white noise, unit variance
+    // white noise, unit variance, decorrelated per channel
     rngN ^= rngN << 13;
     rngN ^= rngN >> 17;
     rngN ^= rngN << 5;
-    const float nz = (float) (int32_t) rngN * (1.7320508f / 2147483648.0f);
+    const float nzL = (float) (int32_t) rngN * (1.7320508f / 2147483648.0f);
+    rngN ^= rngN << 13;
+    rngN ^= rngN >> 17;
+    rngN ^= rngN << 5;
+    const float nzR = (float) (int32_t) rngN * (1.7320508f / 2147483648.0f);
 
-    // voiced: carrier, unvoiced: noise
-    const float exc = ((1.0f - uCur) * cNorm + uCur * noiseGain * nz) * gainCur;
+    // voiced: carrier, unvoiced: noise. Width blends the normalised carrier
+    // between the own channel (width = 1) and the mono sum (width = 0).
+    const float excL = ((1.0f - uCur) * (widthAmt * cNL + (1.0f - widthAmt) * cNM)
+                        + uCur * noiseGain * nzL) * gainCur;
+    const float excR = ((1.0f - uCur) * (widthAmt * cNR + (1.0f - widthAmt) * cNM)
+                        + uCur * noiseGain * nzR) * gainCur;
 
-    // all-pole lattice synthesis filter 1/A(z)
-    float f = exc;
-    for (int i = kMaxOrder; i >= 1; --i)
+    // ---- synthesis per channel -----------------------------------------------
+    for (int ci = 0; ci < 2; ++ci)
     {
-        f -= kCur[i] * bState[i - 1];
-        bState[i] = bState[i - 1] + kCur[i] * f;
+        Synth& S = ch[ci];
+        float f = (ci == 0) ? excL : excR;
+
+        // all-pole lattice synthesis filter 1/A(z)
+        for (int i = kMaxOrder; i >= 1; --i)
+        {
+            f -= kCur[i] * S.bState[i - 1];
+            S.bState[i] = S.bState[i - 1] + kCur[i] * f;
+        }
+        S.bState[0] = f;
+
+        if (! std::isfinite (f))
+        {
+            std::fill (std::begin (S.bState), std::end (S.bState), 0.f);
+            f = 0.f;
+        }
+
+        // de-emphasis
+        float y = f + preEmphCur * S.deemPrev;
+        S.deemPrev = y;
+
+        // mode colouring
+        y = S.peak.process (y);
+        y = S.shelf.process (y);
+
+        // output saturation
+        if (driveAmt > 0.001f)
+        {
+            const float g = 1.0f + 8.0f * driveAmt;
+            y = std::tanh (y * g) / std::sqrt (g);
+        }
+
+        // 16-bit converter with TPDF dither
+        if (hardware)
+        {
+            constexpr float q = 1.0f / 32768.0f;
+            const float d = (rand01() - rand01()) * q;
+            y = std::round ((y + d) / q) * q;
+        }
+
+        if (ci == 0) yL = y; else yR = y;
     }
-    bState[0] = f;
-
-    if (! std::isfinite (f))
-    {
-        std::fill (std::begin (bState), std::end (bState), 0.f);
-        f = 0.f;
-    }
-
-    // de-emphasis
-    float y = f + preEmphCur * deemPrev;
-    deemPrev = y;
-
-    // mode colouring
-    y = peak.process (y);
-    y = shelf.process (y);
-
-    // output saturation
-    if (driveAmt > 0.001f)
-    {
-        const float g = 1.0f + 8.0f * driveAmt;
-        y = std::tanh (y * g) / std::sqrt (g);
-    }
-
-    // 16-bit converter with TPDF dither
-    if (hardware)
-    {
-        constexpr float q = 1.0f / 32768.0f;
-        const float d = (rand01() - rand01()) * q;
-        y = std::round ((y + d) / q) * q;
-    }
-
-    return y;
 }
 
 //==============================================================================
@@ -566,6 +603,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     driveAmt  = pDrive->load();
     sibAmt    = pSib->load();
     dryAmt    = pDry->load();
+    widthAmt  = pWidth->load();
     hardware  = pHw->load() > 0.5f;
     formantSt = pFormant->load();
     useSaw    = pSaw->load() > 0.5f;
@@ -609,54 +647,85 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             ++midiIt;
         }
 
-        float c = 0.f;
-        if (useSaw)            c = nextSaw (glideCoef, sawAtk, sawRel);
-        else if (cL != nullptr) c = 0.5f * (cL[s] + cR[s]);
+        // carrier per channel: shared saw (mono) or the raw L/R input
+        float c0 = 0.f, c1 = 0.f;
+        if (useSaw)
+        {
+            c0 = c1 = nextSaw (glideCoef, sawAtk, sawRel);
+        }
+        else if (cL != nullptr)
+        {
+            c0 = cL[s];
+            c1 = cR[s];
+        }
 
         const float v = vL != nullptr ? 0.5f * (vL[s] + vR[s]) : 0.f;
 
         // sibilance recovery: fast HF envelope of the voice gates a parallel
         // HF band of the carrier (delayed by the engine latency to stay aligned)
         const float xV = sibVbp.process (v);
-        const float xC = sibCbp.process (c);
         const float axV = std::abs (xV);
         sibEnv += (axV - sibEnv) * (axV > sibEnv ? sibAtk : sibRel);
         sibRms += (xV * xV - sibRms) * sibSlow;
         const float sib = juce::jlimit (0.0f, 1.0f, sibAmt * sibEnv / std::sqrt (sibRms + 1e-8f));
-        sibDelay[(size_t) sibDpos] = xC;
-        const float xCd = sibDelay[(size_t) ((sibDpos - sibDlen + 64) & 63)];
-        sibDpos = (sibDpos + 1) & 63;
 
-        const float cf = lpC[1].process (lpC[0].process (c));
+        float xCdL = 0.f, xCdR = 0.f;
+        for (int ci = 0; ci < 2; ++ci)
+        {
+            Synth& S = ch[ci];
+            const float xC = S.sibCbp.process (ci == 0 ? c0 : c1);
+            S.sibDelay[(size_t) S.sibDpos] = xC;
+            const float xCd = S.sibDelay[(size_t) ((S.sibDpos - sibDlen + 64) & 63)];
+            S.sibDpos = (S.sibDpos + 1) & 63;
+            if (ci == 0) xCdL = xCd; else xCdR = xCd;
+        }
+
+        // per-channel carrier anti-alias, mono voice anti-alias
+        const float cfL = ch[0].lpC[1].process (ch[0].lpC[0].process (c0));
+        const float cfR = ch[1].lpC[1].process (ch[1].lpC[0].process (c1));
         const float vf = lpV[1].process (lpV[0].process (v));
 
         if (++phase >= decim)
         {
             phase = 0;
-            outHist[3] = outHist[2];
-            outHist[2] = outHist[1];
-            outHist[1] = outHist[0];
-            outHist[0] = step (vf, cf);
+            float y0 = 0.f, y1 = 0.f;
+            step (vf, cfL, cfR, y0, y1);
+            for (int ci = 0; ci < 2; ++ci)
+            {
+                float* h = ch[ci].outHist;
+                h[3] = h[2]; h[2] = h[1]; h[1] = h[0];
+                h[0] = (ci == 0) ? y0 : y1;
+            }
         }
 
         // Catmull-Rom (cubic) interpolation back to the host rate + image filter
         const float t = (float) phase / (float) decim;
-        const float p0 = outHist[2], p1 = outHist[1], p2 = outHist[0], p3 = outHist[3];
-        float y = 0.5f * ((2.0f * p1)
-                + t * ((p2 - p0)
-                    + t * ((2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3)
-                        + t * ((3.0f * (p1 - p2)) + (p3 - p0)))));
-        y = lpO[2].process (lpO[1].process (lpO[0].process (y)));
-        y += sib * xCd;   // parallel sibilance path, above the anti-image filter
-        y = dryAmt * c + (1.0f - dryAmt) * y;   // dry blend (raw carrier)
-        y *= outGain.getNextValue();
+        const float g = outGain.getNextValue();
+        float yOut[2];
+        for (int ci = 0; ci < 2; ++ci)
+        {
+            const float* h = ch[ci].outHist;
+            const float p0 = h[2], p1 = h[1], p2 = h[0], p3 = h[3];
+            float y = 0.5f * ((2.0f * p1)
+                    + t * ((p2 - p0)
+                        + t * ((2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3)
+                            + t * ((3.0f * (p1 - p2)) + (p3 - p0)))));
+            y = ch[ci].lpO[2].process (ch[ci].lpO[1].process (ch[ci].lpO[0].process (y)));
+            y += sib * (ci == 0 ? xCdL : xCdR);   // parallel sibilance path
+            y = dryAmt * (ci == 0 ? c0 : c1) + (1.0f - dryAmt) * y;   // dry blend
+            y *= g;
+            yOut[ci] = y;
+        }
 
-        for (int ch = 0; ch < numOut; ++ch)
-            outBus.getWritePointer (ch)[s] = y;
+        outBus.getWritePointer (0)[s] = yOut[0];
+        if (numOut > 1)
+            outBus.getWritePointer (1)[s] = yOut[1];
+        else
+            outBus.getWritePointer (0)[s] = 0.5f * (yOut[0] + yOut[1]);
     }
 
-    for (int ch = getTotalNumOutputChannels(); ch < buffer.getNumChannels(); ++ch)
-        buffer.clear (ch, 0, numSamples);
+    for (int chn = getTotalNumOutputChannels(); chn < buffer.getNumChannels(); ++chn)
+        buffer.clear (chn, 0, numSamples);
 }
 
 //==============================================================================

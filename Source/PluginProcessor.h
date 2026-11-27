@@ -73,12 +73,33 @@ private:
         void set (double B0, double B1, double B2, double A0, double A1, double A2);
     };
 
+    // one synthesis channel (L/R). The LPC analysis runs once on the (mono)
+    // voice; each channel keeps its own lattice, excitation and output filters.
+    struct Synth
+    {
+        // lattice + excitation state
+        float bState[kMaxOrder + 1] = {};
+        float envC = 0.f, deemPrev = 0.f;
+
+        // host-rate carrier anti-alias + output anti-image filters + cubic history
+        Biquad lpC[2], lpO[3];
+        float outHist[4] = {};
+
+        // internal-rate tone shaping (per channel)
+        Biquad peak, shelf;
+
+        // sibilance carrier band + delay
+        Biquad sibCbp;
+        float sibDelay[64] = {};
+        int sibDpos = 0;
+    };
+
     //--------------------------------------------------------------------------
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     void applyMode (int mode);
     void analyse();
-    float step (float voice, float carrier);   // runs at the internal (~16 kHz) rate
+    void step (float voice, float cL, float cR, float& yL, float& yR);  // internal rate
     float rand01() noexcept;
     void handleMidi (const juce::MidiMessage& m);
     float nextSaw (float glideCoef, float atk, float rel) noexcept;
@@ -86,25 +107,20 @@ private:
     // parameters
     std::atomic<float> *pMode = nullptr, *pOrder = nullptr, *pVuv = nullptr, *pNoise = nullptr,
                        *pGate = nullptr, *pDrive = nullptr, *pSib = nullptr, *pDry = nullptr,
-                       *pHw = nullptr, *pOut = nullptr, *pFormant = nullptr, *pSaw = nullptr,
-                       *pGlide = nullptr, *pDetune = nullptr;
+                       *pWidth = nullptr, *pHw = nullptr, *pOut = nullptr, *pFormant = nullptr,
+                       *pSaw = nullptr, *pGlide = nullptr, *pDetune = nullptr;
 
     // rates
     double hostSr = 44100.0, intSr = 16000.0;
     int decim = 3, phase = 0;
-    float outHist[4] = {};   // recent internal outputs, newest at [0] (cubic interpolation)
 
-    // host-rate anti-alias / anti-image filters (4th / 6th order Butterworth)
-    Biquad lpV[2], lpC[2], lpO[3];
+    // voice anti-alias filters (host rate, mono analysis)
+    Biquad lpV[2];
 
-    // sibilance recovery (host rate)
-    Biquad sibVbp, sibCbp;
+    // sibilance recovery (host rate): voice envelope shared, carrier band per channel
+    Biquad sibVbp;
     float sibEnv = 0.f, sibRms = 0.f, sibAtk = 0.f, sibRel = 0.f, sibSlow = 0.f;
-    float sibDelay[64] = {};
-    int sibDpos = 0, sibDlen = 0;
-
-    // internal-rate tone shaping
-    Biquad peak, shelf;
+    int sibDlen = 0;
 
     // analysis
     int winLen = 320, hopSize = 160, hopCount = 0, wpos = 0;
@@ -112,12 +128,12 @@ private:
     float lagWin[kMaxOrder + 1] {};
     float winEnergy = 1.f;
     float wn = 1e-4f;
-    float voicePrev = 0.f, deemPrev = 0.f;
+    float voicePrev = 0.f;   // pre-emphasis history (analysis)
     int lastMode = -1;
 
-    // synthesis state
-    float kCur[kMaxOrder + 1] {}, kTgt[kMaxOrder + 1] {}, bState[kMaxOrder + 1] {};
-    float gainCur = 0.f, gainTgt = 0.f, uCur = 0.f, uTgt = 0.f, envC = 0.f;
+    // synthesis state shared by both channels (one mono analysis drives both)
+    float kCur[kMaxOrder + 1] {}, kTgt[kMaxOrder + 1] {};
+    float gainCur = 0.f, gainTgt = 0.f, uCur = 0.f, uTgt = 0.f;
     float kSm = 0.01f, gSm = 0.01f, uSm = 0.01f, envCoef = 0.001f, envAtk = 0.2f;
 
     // gate with attack/release + click-free mode transitions
@@ -128,7 +144,7 @@ private:
     // cached parameter values
     int order = 12;
     float sens = 0.5f, gateDb = -60.f, noiseGain = 1.f, driveAmt = 0.f, sibAmt = 0.35f, formantSt = 0.f;
-    float dryAmt = 0.f;
+    float dryAmt = 0.f, widthAmt = 0.5f;
     float glideMs = 0.f, detuneCt = 0.f;
     bool hardware = false, useSaw = false;
 
@@ -137,6 +153,9 @@ private:
     int noteCount = 0;
     float noteCur = 60.f, noteTgt = 60.f, bendSemis = 0.f, sawEnv = 0.f;
     double oscPhase1 = 0.0, oscPhase2 = 0.0;
+
+    // two synthesis channels (L/R)
+    Synth ch[2];
 
     uint32_t rngN = 22222u, rngD = 777u;
     juce::SmoothedValue<float> outGain;
