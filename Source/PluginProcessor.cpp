@@ -24,7 +24,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
     juce::AudioProcessorValueTreeState::ParameterLayout l;
 
     l.add (std::make_unique<juce::AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode",
-                                                         juce::StringArray { "TalkBox", "NuVo" }, 1));
+                                                         juce::StringArray { "TalkBox", "NuVo", "Vocoder" }, 0));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "synth", 1 }, "Internal Synth", true));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "cons", 1 }, "Consonants",
                juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.6f));
@@ -72,7 +72,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     keyboardState.processNextMidiBuffer (midi, 0, numSamples, true);
 
-    core.setParams (pMode->load() > 0.5f, pCons->load(), pFormant->load(), pDrive->load());
+    core.setParams ((int) pMode->load(), pCons->load(), pFormant->load(), pDrive->load());
     const bool useSynth = pSynth->load() > 0.5f;
     outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
 

@@ -1,3 +1,4 @@
+#define _USE_MATH_DEFINES
 #include "../Source/TalkerCore.h"
 #include <cstdio>
 #include <complex>

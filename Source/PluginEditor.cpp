@@ -157,13 +157,22 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
         k.att = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, defs[i].id, k.slider);
     }
 
-    static const char* swIds[] = { "mode", "synth" };
-    for (size_t i = 0; i < switches.size(); ++i)
+    // mode switch: 3-position cycle (TalkBox -> NuVo -> Vocoder)
+    addAndMakeVisible (switches[0].button);
+    switches[0].button.onClick = [this]
     {
-        addAndMakeVisible (switches[i].button);
-        switches[i].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
-            proc.apvts, swIds[i], switches[i].button);
-    }
+        const int cur = (int) proc.apvts.getRawParameterValue ("mode")->load();
+        if (auto* p = proc.apvts.getParameter ("mode"))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost ((float) ((cur + 1) % 3) / 2.0f);
+            p->endChangeGesture();
+        }
+    };
+
+    addAndMakeVisible (switches[1].button);
+    switches[1].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        proc.apvts, "synth", switches[1].button);
 
     keyboard.setWantsKeyboardFocus (false);
     keyboard.setLowestVisibleKey (36);
@@ -198,7 +207,10 @@ void TalkerEditor::timerCallback()
     smooth (unvoiced, proc.meterUnvoiced.load());
     smooth (carr,     proc.meterCarrier.load());
 
-    switches[0].button.setButtonText (switches[0].button.getToggleState() ? "NUVO  (BRIGHT)" : "TALKBOX  (WARM)");
+    const int m = (int) proc.apvts.getRawParameterValue ("mode")->load();
+    switches[0].button.setButtonText (m == 0 ? "TALKBOX  (WARM)" : m == 1 ? "NUVO  (BRIGHT)" : "VOCODER  (BANDS)");
+    switches[0].button.setToggleState (true, juce::dontSendNotification);
+
     switches[1].button.setButtonText (switches[1].button.getToggleState() ? "SYNTH  (MIDI)" : "SIDECHAIN IN");
 
     repaint (headerArea);

@@ -84,6 +84,136 @@ private:
 };
 
 //==============================================================================
+// 15-band filterbank vocoder in the style of Paul Kellett's mdaVocoder.
+// The voice band envelopes scale the band-passed carrier; a sibilance HF band
+// adds "hi thru" (voice HF) and "hi band" (carrier HF). Runs at host rate, the
+// bank at half rate. CONSONANTS drives the HF amounts, FORMANT shifts the bank.
+//==============================================================================
+class Vocoder
+{
+public:
+    static constexpr int kNumBands = 15;
+
+    void prepare (double sampleRate)
+    {
+        sr = sampleRate;
+        for (auto& b : bands) b = Band();
+        hfEnv = prevV = prevCL = prevCR = vz0 = vz1 = cz0L = cz1L = cz0R = cz1R = 0.f;
+        kval = ooL = ooR = 0.f;
+        ht = hh = 0.f;
+        lastFormant = 1e9f;
+        setFormant (0.f);
+    }
+
+    void setAmounts (float consonants)
+    {
+        ht = 0.5f * consonants;
+        hh = 2.0f * consonants * consonants;
+    }
+
+    void setFormant (float st)
+    {
+        if (st == lastFormant) return;
+        lastFormant = st;
+
+        static const float bandHz[kNumBands] =
+            { 95.f, 195.f, 350.f, 540.f, 750.f, 1000.f, 1250.f, 1500.f,
+              1750.f, 2000.f, 2300.f, 2750.f, 3250.f, 4000.f, 5000.f };
+
+        const double tpofs = 2.0 * kPi / sr;
+        const double rr = 1.0 - std::pow (10.0, -1.66);   // mda default filter q
+        const float sh = std::exp2 (st / 12.0f);
+
+        const float baseSpd = 0.0073f;                    // mda default envelope speed
+        const double relR = 0.022 / (double) kNumBands;
+
+        for (int i = 0; i < kNumBands; ++i)
+        {
+            Band& B = bands[(size_t) i];
+            const double f = (double) bandHz[i] * sh;
+            const double th1 = std::acos (std::min (1.0, std::max (-1.0,
+                                   (2.0 * rr * std::cos (tpofs * f)) / (1.0 + rr * rr))));
+            const double f2 = f * 0.96;   // 2nd stage slightly detuned: no resonance peaks
+            const double th2 = std::acos (std::min (1.0, std::max (-1.0,
+                                    (2.0 * rr * std::cos (tpofs * f2)) / (1.0 + rr * rr))));
+
+            B.voice.a0 = B.car[0].a0 = B.car[1].a0 = (float) (2.0 * rr * std::cos (th1));
+            B.voice.a1 = B.car[0].a1 = B.car[1].a1 = (float) (-rr * rr);
+            B.voice.a2 = B.car[0].a2 = B.car[1].a2 = (float) (2.0 * rr * std::cos (th2));
+
+            B.rel = std::max ((float) (0.025 - relR * (double) (kNumBands - i)), baseSpd);
+        }
+        hfRel = 0.5f * baseSpd;
+        gain = 0.009f;
+    }
+
+    void process (float voice, float cL, float cR, float& yL, float& yR) noexcept
+    {
+        const float dV = voice - prevV;                 // first difference
+        prevV = voice;
+        const float ax = std::fabs (dV);
+        hfEnv -= hfRel * (hfEnv - ax);                  // sibilance envelope (full rate)
+
+        const float dCL = cL - prevCL, dCR = cR - prevCR;
+        prevCL = cL; prevCR = cR;
+        float oL = hfEnv * (ht * dV + hh * dCL);        // hi thru + hi band (L)
+        float oR = hfEnv * (ht * dV + hh * dCR);
+
+        kval += 1.f;
+        if (kval >= 2.f)                                // bank runs at half rate
+        {
+            kval -= 2.f;
+            // pre-emphasis zeros applied once instead of in every resonator
+            const float aa = dV + vz1 - vz0 - vz0;
+            vz1 = vz0; vz0 = dV;
+            const float bbL = cL + cz1L - cz0L - cz0L;
+            cz1L = cz0L; cz0L = cL;
+            const float bbR = cR + cz1R - cz0R - cz0R;
+            cz1R = cz0R; cz0R = cR;
+
+            float sumL = 0.f, sumR = 0.f;
+            for (int i = 0; i < kNumBands; ++i)
+            {
+                Band& B = bands[(size_t) i];
+                const float vb = B.voice.process (aa);
+                B.env -= B.rel * (B.env - std::fabs (vb));
+                sumL += B.car[0].process (bbL) * B.env;
+                sumR += B.car[1].process (bbR) * B.env;
+            }
+            ooL = sumL; ooR = sumR;
+        }
+        oL += gain * ooL;
+        oR += gain * ooR;
+        yL = oL; yR = oR;
+    }
+
+private:
+    struct Stage
+    {
+        float a0 = 0.f, a1 = 0.f, a2 = 0.f;
+        float s1 = 0.f, s2 = 0.f, s3 = 0.f, s4 = 0.f;
+        float process (float x) noexcept
+        {
+            const float t = a0 * s1 + a1 * s2 + x;
+            s2 = s1; s1 = t;
+            const float y = t + a2 * s3 + a1 * s4;
+            s4 = s3; s3 = y;
+            return y;
+        }
+        void reset() noexcept { s1 = s2 = s3 = s4 = 0.f; }
+    };
+    struct Band { Stage voice, car[2]; float env = 0.f, rel = 0.f; };
+
+    Band bands[kNumBands];
+    float hfEnv = 0.f, hfRel = 0.003f, gain = 0.009f;
+    float prevV = 0.f, prevCL = 0.f, prevCR = 0.f;
+    float vz0 = 0.f, vz1 = 0.f, cz0L = 0.f, cz1L = 0.f, cz0R = 0.f, cz1R = 0.f;
+    float kval = 0.f, ooL = 0.f, ooR = 0.f, ht = 0.f, hh = 0.f;
+    double sr = 44100.0;
+    float lastFormant = 1e9f;
+};
+
+//==============================================================================
 class Core
 {
 public:
@@ -162,10 +292,14 @@ public:
         modeSet = false;
         applyMode (nuvo);
         modeSet = true;
+
+        voc.prepare (sampleRate);
+        voc.setAmounts (sens);
     }
 
-    // consonants 0..1, formant in semitones, drive 0..1
-    void setParams (bool nuvoMode, float consonants, float formant, float drive)
+    // mode 0 = TalkBox, 1 = NuVo, 2 = Vocoder; consonants 0..1, formant in
+    // semitones, drive 0..1
+    void setParams (int newMode, float consonants, float formant, float drive)
     {
         consonants = std::min (1.f, std::max (0.f, consonants));
         sens      = consonants;
@@ -173,7 +307,16 @@ public:
         sibAmt    = 0.6f * consonants;
         formantSt = formant;
         driveAmt  = drive;
-        if (! modeSet || nuvoMode != nuvo) applyMode (nuvoMode);
+        if (newMode == 2)
+        {
+            voc.setAmounts (consonants);
+            voc.setFormant (formant);
+        }
+        if (! modeSet || newMode != mode)
+        {
+            mode = newMode;
+            applyMode (newMode != 0);   // NuVo voicing for the LPC modes
+        }
     }
 
     int getLatencySamples() const noexcept { return 2 * decim; }
@@ -186,6 +329,24 @@ public:
     // one host-rate sample in, one stereo sample out
     void process (float voice, float cL, float cR, float& outL, float& outR) noexcept
     {
+        if (mode == 2)   // Vocoder: host-rate filterbank, no decimation
+        {
+            voc.process (voice, cL, cR, outL, outR);
+            if (driveAmt > 0.001f)
+            {
+                const float g = 1.0f + 8.0f * driveAmt;
+                outL = std::tanh (outL * g) / std::sqrt (g);
+                outR = std::tanh (outR * g) / std::sqrt (g);
+            }
+            // keep the voice meter alive so the editor hint stays correct
+            vPowTgt = voice * voice;
+            vPow += (vPowTgt - vPow) * powCoef;
+            const float dB = 10.0f * std::log10 (vPow + 1e-12f);
+            mLevel = std::min (1.f, std::max (0.f, (dB + 80.f) / 80.f));
+            mVoiced = mUnvoiced = 0.f;
+            return;
+        }
+
         const float vf  = lpV[1].process (lpV[0].process (voice));
         const float cfL = ch[0].lpC[1].process (ch[0].lpC[0].process (cL));
         const float cfR = ch[1].lpC[1].process (ch[1].lpC[0].process (cR));
@@ -415,6 +576,9 @@ private:
             (ci == 0 ? yL : yR) = y;
         }
     }
+
+    Vocoder voc;
+    int mode = 0;
 
     double hostSr = 44100.0, intSr = 16000.0;
     int decim = 3, phase = 0;

@@ -1,3 +1,4 @@
+#define _USE_MATH_DEFINES
 #include "../Source/TalkerCore.h"
 #include <cstdio>
 #include <random>
@@ -5,7 +6,7 @@ using namespace talker;
 int main(){
   std::mt19937 rng(5); std::normal_distribution<float> nd(0,1);
   for(double sr:{22050.0,44100.0,48000.0,96000.0,192000.0})
-  for(int nuvo=0;nuvo<2;nuvo++)
+  for(int nuvo=0;nuvo<3;nuvo++)
   for(float fm:{-7.f,0.f,7.f})
   for(float cons:{0.f,1.f}){
     Core c;c.prepare(sr);c.setParams(nuvo,cons,fm,1.0f);
