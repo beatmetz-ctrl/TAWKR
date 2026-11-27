@@ -128,6 +128,10 @@ public:
     static constexpr int kMaxOrder = 16;
     static constexpr int kMaxLag = 28;
 
+    // carrier alignment delay (see process()): measured voice-analysis lag
+    // (harness "LPC staleness" test: 13.5 ms with the 14 ms window / 5 ms hop)
+    static constexpr float kAlignSec = 0.0135f;
+
     void prepare (double sampleRate)
     {
         hostSr = sampleRate;
@@ -135,8 +139,14 @@ public:
         intSr  = sampleRate / (double) decim;
         phase  = 0;
 
-        winLen  = std::max (32, (int) std::lround (0.020 * intSr));
-        hopSize = std::max (8,  (int) std::lround (0.010 * intSr));
+        cdLen = std::max (1, (int) std::lround (kAlignSec * sampleRate));
+        cdBuf[0].assign ((size_t) cdLen, 0.f);
+        cdBuf[1].assign ((size_t) cdLen, 0.f);
+        cdPos = 0;
+
+        // short window + hop: crisper formant transitions, better intelligibility
+        winLen  = std::max (32, (int) std::lround (0.014 * intSr));
+        hopSize = std::max (8,  (int) std::lround (0.005 * intSr));
         hopCount = 0;
         wpos = 0;
 
@@ -154,9 +164,9 @@ public:
         }
         winEnergy = (float) e;
 
-        kSm = coefFor (0.006, intSr);
+        kSm = coefFor (0.004, intSr);
         gSm = coefFor (0.004, intSr);
-        uSm = coefFor (0.004, intSr);
+        uSm = coefFor (0.006, intSr);   // voicing decision needs stability, not speed
         envCoef = coefFor (0.030, intSr);
         envAtk  = coefFor (0.0003, intSr);
         gAtk = coefFor (0.005, intSr);
@@ -167,7 +177,7 @@ public:
         sibAtk = coefFor (0.0015, hostSr);
         sibRel = coefFor (0.045, hostSr);
 
-        const double fc = std::min (7000.0, 0.45 * intSr);
+        const double fc = std::min (7300.0, 0.45 * intSr);   // keep vowel air (NuVo ref has HF to 8 kHz)
         lpV[0].lowpass (hostSr, fc, 0.5412);
         lpV[1].lowpass (hostSr, fc, 1.3066);
         lpV[0].reset(); lpV[1].reset();
@@ -188,7 +198,7 @@ public:
         }
         sibVbp.bandpass (hostSr, 5600.0, 0.7);
         sibVbp.reset();
-        sibEnv = 0.f;
+        sibEnv = vBroad = sibOpen = 0.f;
 
         std::fill (std::begin (kCur), std::end (kCur), 0.f);
         std::fill (std::begin (kTgt), std::end (kTgt), 0.f);
@@ -217,8 +227,8 @@ public:
     {
         consonants = std::min (1.f, std::max (0.f, consonants));
         sens      = consonants;
-        noiseGain = 0.5f + consonants;
-        sibAmt    = consonants;   // ref Talk Box air is prominent: full-strength sibilance path
+        noiseGain = 0.30f + 0.60f * consonants;   // less noise splatter on half-voiced frames
+        sibAmt    = consonants;
         formantSt = formant;
         driveAmt  = drive;
         newMode = newMode != 0 ? 1 : 0;
@@ -237,12 +247,12 @@ public:
         outLpSr = hostSr;
         if (hz < 19000.0f)
         {
-            outLp[0].lowpass (hostSr, hz, 0.9);
-            outLp[1].lowpass (hostSr, hz, 0.9);
+            outLp[0].lowpass (hostSr, hz, 0.8);
+            outLp[1].lowpass (hostSr, hz, 0.8);
         }
     }
 
-    int getLatencySamples() const noexcept { return 2 * decim; }
+    int getLatencySamples() const noexcept { return 2 * decim + cdLen; }
 
     // meters (updated every analysis hop)
     float meterLevel() const noexcept    { return mLevel; }
@@ -254,13 +264,31 @@ public:
     {
         voice = vcomp.process (voice);   // hidden compressor feeds the whole engine
 
+        // align the carrier with the LPC analysis: the voice estimate lags by
+        // ~kAlignSec (window + hop + smoothing), so the carrier is delayed by
+        // the same amount and the total latency is reported to the host.
+        // Without this the formants and the carrier smear apart ("phasey" sound).
+        const float dL = cdBuf[0][(size_t) cdPos], dR = cdBuf[1][(size_t) cdPos];
+        cdBuf[0][(size_t) cdPos] = cL;
+        cdBuf[1][(size_t) cdPos] = cR;
+        cdPos = cdPos + 1 == cdLen ? 0 : cdPos + 1;
+        cL = dL; cR = dR;
+
         const float vf  = lpV[1].process (lpV[0].process (voice));
         const float cfL = ch[0].lpC[1].process (ch[0].lpC[0].process (cL));
         const float cfR = ch[1].lpC[1].process (ch[1].lpC[0].process (cR));
 
-        // HF envelope of the voice for the sibilance ("air") path
+        // sibilance ("air") path: HF envelope of the voice, but the noise only
+        // passes when HF dominates the spectrum (real /s/-like consonants).
+        // Vowels carry almost no energy up there, so comparing the HF band
+        // against the broadband envelope keeps the noise path closed otherwise.
         const float axV = std::fabs (sibVbp.process (voice));
         sibEnv += (axV - sibEnv) * (axV > sibEnv ? sibAtk : sibRel);
+        const float axB = std::fabs (voice);
+        vBroad += (axB - vBroad) * (axB > vBroad ? sibAtk : sibRel);
+        const float hfRatio = sibEnv / (vBroad + 1e-6f);
+        const float sibTgt  = ramp (hfRatio, 0.10f, 0.35f);
+        sibOpen += (sibTgt - sibOpen) * (sibTgt > sibOpen ? sibAtk : sibRel);
 
         if (++phase >= decim)
         {
@@ -277,7 +305,7 @@ public:
 
         // Catmull-Rom between the two middle points of 4 chronological samples
         const float t = (float) phase / (float) decim;
-        const float sibLevel = sibAmt * 1.5f * sibEnv * uCur * gateCur;
+        const float sibLevel = sibAmt * 0.55f * sibEnv * sibOpen * uCur * gateCur;
         float y[2];
         for (int ci = 0; ci < 2; ++ci)
         {
@@ -314,7 +342,7 @@ private:
     void applyMode (bool nuvoMode)
     {
         nuvo     = nuvoMode;
-        order    = nuvo ? 14 : 10;
+        order    = nuvo ? 16 : 10;   // NuVo: more poles = sharper formants
         preEmph  = nuvo ? 0.97f : 0.90f;
         wn       = nuvo ? 3e-5f : 2e-4f;
         const double lagHz = nuvo ? 40.0 : 100.0;
@@ -328,7 +356,7 @@ private:
             c.peak.peak (intSr, 1100.0, 0.9, nuvo ? 0.0 : 2.0);
             c.shelf.highShelf (intSr, 3500.0, 0.7, nuvo ? 4.0 : 3.0);
             // ref NuVo sibilance shoulder fades after ~6.4 kHz, TalkBox keeps air to 8 kHz
-            c.sibLp.lowpass (hostSr, nuvo ? 6500.0 : 8500.0, 1.0);
+            c.sibLp.lowpass (hostSr, nuvo ? 6500.0 : 7800.0, 1.0);
             c.sibLp.reset();
         }
     }
@@ -364,7 +392,7 @@ private:
         const float uR = ramp (0.7f - r1n, 0.0f, 0.5f);
         const float score = 0.5f * (uZ + uR);
         const float thr = 0.9f - 0.6f * sens;
-        uTgt = ramp (score, thr - 0.15f, thr + 0.15f);
+        uTgt = ramp (score, thr - 0.10f, thr + 0.10f);   // steeper: noise only when truly unvoiced
 
         // automatic gate: follow the noise floor, open ~8 dB above it
         if (dB < floorDb) floorDb += (dB - floorDb) * 0.3f; else floorDb += 0.01f;
@@ -497,6 +525,9 @@ private:
     VoiceComp vcomp;
     int mode = 0;
 
+    std::vector<float> cdBuf[2];
+    int cdLen = 0, cdPos = 0;
+
     double hostSr = 44100.0, intSr = 16000.0;
     int decim = 3, phase = 0;
     Biquad lpV[2], sibVbp;
@@ -512,7 +543,7 @@ private:
     float kCur[kMaxOrder + 1] = {}, kTgt[kMaxOrder + 1] = {};
     float gainCur = 0.f, gainTgt = 0.f, uCur = 0.f, uTgt = 0.f, gateCur = 0.f, gateTgt = 0.f;
     float kSm = 0.01f, gSm = 0.01f, uSm = 0.01f, envCoef = 0.001f, envAtk = 0.2f, gAtk = 0.01f, gRel = 0.001f;
-    float sibAtk = 0.01f, sibRel = 0.001f, sibEnv = 0.f;
+    float sibAtk = 0.01f, sibRel = 0.001f, sibEnv = 0.f, vBroad = 0.f, sibOpen = 0.f;
     float floorDb = -60.f;
     float vPow = 0.f, vPowTgt = 0.f, oPow = 0.f, corrCur = 1.f, powCoef = 0.01f, corrUp = 0.001f, corrDown = 0.01f;
 

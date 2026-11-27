@@ -1,21 +1,23 @@
 
 == sr 48000 mode TalkBox (default consonants .6, drive .2) nan=0 ==
-seg a   voice  -25.0 dB  out  -23.8 dB   envelope corr 0.951
-seg i   voice  -25.0 dB  out  -21.8 dB   envelope corr 0.936
-seg u   voice  -25.0 dB  out  -23.8 dB   envelope corr 0.942
-seg e   voice  -25.0 dB  out  -23.0 dB   envelope corr 0.927
-seg s   voice  -32.0 dB  out  -34.9 dB   envelope corr 0.915
+seg a   voice  -25.0 dB  out  -24.0 dB   envelope corr 0.963
+seg i   voice  -25.0 dB  out  -21.8 dB   envelope corr 0.939
+seg u   voice  -25.0 dB  out  -23.6 dB   envelope corr 0.946
+seg e   voice  -25.0 dB  out  -22.9 dB   envelope corr 0.938
+seg s   voice  -32.0 dB  out  -36.5 dB   envelope corr 0.922
 
 == sr 48000 mode NuVo (default consonants .6, drive .2) nan=0 ==
-seg a   voice  -25.0 dB  out  -23.8 dB   envelope corr 0.951
-seg i   voice  -25.0 dB  out  -21.8 dB   envelope corr 0.936
-seg u   voice  -25.0 dB  out  -23.8 dB   envelope corr 0.942
-seg e   voice  -25.0 dB  out  -23.0 dB   envelope corr 0.927
-seg s   voice  -32.0 dB  out  -34.9 dB   envelope corr 0.915
-formant +0 st: /a/ band dB: 28 -4 20 9 31 25 21 14 -12 -20 -24 -36 -46 -48 -54
-formant +6 st: /a/ band dB: 30 5 20 11 -22 -27 -37 -44 -71 -78 -83 -88 -93 -98 -103
-formant -6 st: /a/ band dB: 29 -2 27 16 24 11 -1 -10 -21 -28 -29 -28 -34 -32 -39
+seg a   voice  -25.0 dB  out  -24.0 dB   envelope corr 0.963
+seg i   voice  -25.0 dB  out  -21.8 dB   envelope corr 0.939
+seg u   voice  -25.0 dB  out  -23.6 dB   envelope corr 0.946
+seg e   voice  -25.0 dB  out  -22.9 dB   envelope corr 0.938
+seg s   voice  -32.0 dB  out  -36.5 dB   envelope corr 0.922
+formant +0 st: /a/ band dB: 25 2 19 8 32 26 20 13 -13 -17 -22 -36 -47 -50 -54
+formant +6 st: /a/ band dB: 31 11 17 4 -21 -27 -38 -32 -65 -75 -81 -86 -92 -97 -102
+formant -6 st: /a/ band dB: 28 5 29 18 24 10 -3 -12 -21 -25 -27 -27 -34 -31 -37
 
 silent voice -> output rms -200.0 dB (want << -80)
 voicecomp: quiet -29.8 dB, loud -23.2 dB, delta 6.6 dB (voice delta ~24 dB, want < 12)
+LPC staleness: formant-flip lag 658 samples = 13.7 ms (corr 0.974) -> carrier align 13.5 ms
+sibilance: /a/ hi-mid -21.3 dB, /s/ hi-mid -9.8 dB, /s/ mid -23.0 dB (want: /a/ hi-mid << 0, /s/ hi-mid a few dB below vowel mids)
 interpolation error (1 kHz sine): uploaded order -23.4 dB, corrected -62.9 dB

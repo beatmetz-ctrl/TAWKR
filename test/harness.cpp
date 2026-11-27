@@ -112,6 +112,88 @@ int main(int argc,char**argv){
     };
     double lo=level(0.03f), hi=level(0.5f);
     printf("voicecomp: quiet %.1f dB, loud %.1f dB, delta %.1f dB (voice delta ~24 dB, want < 12)\n",lo,hi,hi-lo);}
+  // LPC coefficient staleness: the voice formants flip /a/ <-> /i/ every 125 ms;
+  // the lag between the voice's high-band energy and the output's high-band
+  // energy is exactly what the carrier alignment delay must compensate.
+  { Core c; c.prepare (sr); c.setParams (true, 0.6f, 0.f, 0.2f);
+    PolySaw saw; saw.prepare (sr); saw.noteOn (57);
+    const int N = (int) (3.0 * sr);
+    std::vector<float> V ((size_t) N, 0.f), L ((size_t) N, 0.f);
+    const int segN = (int) (0.125 * sr);
+    std::vector<float> segA ((size_t) segN, 0.f), segI ((size_t) segN, 0.f);
+    { double f0 = 120; int per = (int) (sr / f0);
+      for (int i = 0; i < segN; i += per) { segA[(size_t) i] = segI[(size_t) i] = 1.f; }
+      Biquad lp1, lp2; lp1.lowpass (sr, 900, 0.7); lp2.lowpass (sr, 900, 0.7);
+      for (auto& s : segA) s = lp2.process (lp1.process (s));
+      formantFilter (segA, sr, {{730, 90}, {1090, 110}, {2440, 160}});
+      Biquad lp3, lp4; lp3.lowpass (sr, 900, 0.7); lp4.lowpass (sr, 900, 0.7);
+      for (auto& s : segI) s = lp4.process (lp3.process (s));
+      formantFilter (segI, sr, {{270, 60}, {2290, 120}, {3010, 180}});
+      auto norm = [&] (std::vector<float>& x) { double r = 0; for (float s : x) r += s * s; r = sqrt (r / x.size());
+        float g = (float) pow (10.0, -25.0 / 20) / (float) r; for (auto& s : x) s *= g; };
+      norm (segA); norm (segI);
+    }
+    for (int i = 0; i < N; ++i) {
+      auto& seg = ((i / segN) & 1) ? segI : segA;
+      V[(size_t) i] = seg[(size_t) (i % segN)];
+      float cl, cr; saw.next (cl, cr);
+      float yl, yr; c.process (V[(size_t) i], cl, cr, yl, yr);
+      L[(size_t) i] = yl;
+    }
+    Biquad bVH, bVL, bOH, bOL;
+    bVH.bandpass (sr, 2900, 1.0); bVL.bandpass (sr, 900, 1.0);
+    bOH.bandpass (sr, 2900, 1.0); bOL.bandpass (sr, 900, 1.0);
+    const int w = (int) (0.030 * sr);
+    auto envAt = [&] (const std::vector<float>& x, int n) {
+      double e = 0; int c2 = 0;
+      for (int k = 0; k < w; ++k) { int i = n - w / 2 + k; if (i < 0 || i >= N) continue; e += x[(size_t) i] * x[(size_t) i]; ++c2; }
+      return e / (c2 + 1);
+    };
+    std::vector<double> RV ((size_t) N), RO ((size_t) N);
+    double eV = 1e-12, eO = 1e-12;
+    for (int i = 0; i < N; ++i) {
+      float vh = bVH.process (V[(size_t) i]), vl = bVL.process (V[(size_t) i]);
+      float oh = bOH.process (L[(size_t) i]), ol = bOL.process (L[(size_t) i]);
+      eV = 0.8 * eV + 0.2 * (0.01 + vh * vh / (vl * vl + 1e-9));
+      eO = 0.8 * eO + 0.2 * (0.01 + oh * oh / (ol * ol + 1e-9));
+      RV[(size_t) i] = log (eV); RO[(size_t) i] = log (eO);
+    }
+    auto sm = [&] (std::vector<double>& x) { std::vector<double> y ((size_t) N, 0.0);
+      for (int n = 0; n < N; ++n) { double s = 0; int c2 = 0;
+        for (int k = 0; k < w; ++k) { int i = n - w / 2 + k; if (i < 0 || i >= N) continue; s += x[(size_t) i]; ++c2; }
+        y[(size_t) n] = s / (c2 + 1); }
+      x.swap (y); };
+    sm (RV); sm (RO);
+    double best = 0; int bl = 0;
+    for (int lag = 0; lag < (int) (0.06 * sr); ++lag) {
+      double s = 0, sv = 0, so = 0; int cnt = 0;
+      for (int n = 2 * w; n < N; n += (int) (0.005 * sr)) {
+        int i = n - lag; if (i < 0) continue;
+        s += RV[(size_t) i] * RO[(size_t) n]; sv += RV[(size_t) i] * RV[(size_t) i]; so += RO[(size_t) n] * RO[(size_t) n]; ++cnt;
+      }
+      double cc = s / sqrt (sv * so + 1e-12);
+      if (cc > best) { best = cc; bl = lag; }
+    }
+    printf ("LPC staleness: formant-flip lag %d samples = %.1f ms (corr %.3f) -> carrier align %.1f ms\n",
+            bl, 1000.0 * bl / sr, best, 1000.0 * Core::kAlignSec);}
+    // sibilance balance with the NuVo program specs (cons 1.0, drive 0):
+    // /s/ high band (5-8 kHz) must stay clearly below the vowel mid band
+    // (0.8-1.6 kHz), and vowels must not trigger the sibilance noise path.
+    { std::vector<float> L, R; double bad; run (0, 1.0f, true, 0.0f, L, R, bad);
+      auto band = [&] (const std::vector<float>& x, int a, int b, double f0, double f1) {
+        Biquad bp; const double fc = std::sqrt (f0 * f1);
+        bp.bandpass (sr, fc, fc / (f1 - f0));
+        double e = 0; int n = 0;
+        for (int i = a; i < b; ++i) { float v = bp.process (x[(size_t) i]); e += (double) v * v; ++n; }
+        return 10.0 * std::log10 (e / n + 1e-20); };
+      auto& va = segs[0]; auto& sv = segs[4]; int sh = (int) (0.020 * sr);
+      double aHi  = band (L, va.a + sh, va.b + sh, 5000, 8000);
+      double aMid = band (L, va.a + sh, va.b + sh, 800, 1600);
+      double sHi  = band (L, sv.a + sh, sv.b + sh, 5000, 8000);
+      double sMid = band (L, sv.a + sh, sv.b + sh, 800, 1600);
+      printf ("sibilance: /a/ hi-mid %.1f dB, /s/ hi-mid %.1f dB, /s/ mid %.1f dB"
+              " (want: /a/ hi-mid << 0, /s/ hi-mid a few dB below vowel mids)\n",
+              aHi - aMid, sHi - aMid, sMid - aMid); }
     // interpolation: old (uploaded) ordering vs corrected, 1 kHz sine at 16 kHz -> 48 kHz
   { double isr=16000,hsr=48000;int D=3;std::vector<double> xs(2000);for(int i=0;i<2000;i++)xs[i]=sin(2*M_PI*1000*i/isr);
     double eo=0,en=0,ref=0;int cnt=0;

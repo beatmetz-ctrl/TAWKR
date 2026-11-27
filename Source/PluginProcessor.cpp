@@ -10,7 +10,7 @@ namespace
     struct ProgSpec { int mode; float cons, formant, drive, lpfHz; };
     constexpr ProgSpec kPrograms[2] =
     {
-        { 1, 1.00f, 0.f, 0.0f, 7200.f },   // Nu Vo     (ref: strong sibilance shoulder)
+        { 1, 1.00f, 0.f, 0.0f, 9000.f },   // Nu Vo     (ref keeps vowel air up to 8 kHz)
         { 0, 0.85f, 0.f, 0.2f, 5000.f },   // Talk Box  (ref: dark top but real HF air)
     };
 }

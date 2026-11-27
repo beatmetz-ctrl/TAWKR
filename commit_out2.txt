@@ -1,8 +1,6 @@
-[master eeec2b9] v0.5.0: two-program LPC Talker (Nu Vo + Talk Box), hidden voice compressor, per-program sibilance band, filterbank+wah removed, synth-mute hint
- 10 files changed, 720 insertions(+), 273 deletions(-)
- create mode 100644 _core_check.txt
- create mode 100644 _ls.txt
-eeec2b9 v0.5.0: two-program LPC Talker (Nu Vo + Talk Box), hidden voice compressor, per-program sibilance band, filterbank+wah removed, synth-mute hint
-b079c7b TAWKR 0.4.1: rename + brushed-metal/bakelite UI + Cubase routing hints; reference-tuned NuVo/TalkBox (out-LPF, sibilance chain fix, abrender A/B tool)
-be7352a Talker clone: 6 programs (Nu Vo/Wha Nu/Tazmania/Talk Box/Alien/Auto Talk), 3 level knobs (Voice/Source/Out), A program cycle, B bypass; carrier gate (no source = silence, fixes noise fallback); WhaWah v1 engine; bank formant +12 st (factory x2 shift); program->engine mapping with internal fixed params
-COMMIT-DONE
+[master 7c80ebd] v0.5.0: two-program LPC Talker (Nu Vo + Talk Box), hidden voice compressor, per-program sibilance band, filterbank+wah removed, synth-mute hint
+ Date: Fri Nov 27 19:41:49 2026 +0100
+ 9 files changed, 92 insertions(+), 273 deletions(-)
+ create mode 100644 commit_out2.txt
+7c80ebd v0.5.0: two-program LPC Talker (Nu Vo + Talk Box), hidden voice compressor, per-program sibilance band, filterbank+wah removed, synth-mute hint
+AMEND-DONE
