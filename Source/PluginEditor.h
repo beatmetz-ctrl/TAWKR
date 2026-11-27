@@ -52,13 +52,13 @@ private:
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> att;
     };
 
-    std::array<Knob, 9> knobs;
+    std::array<Knob, 12> knobs;
     std::array<Switch, 3> switches;
     juce::MidiKeyboardComponent keyboard;
 
     juce::Rectangle<int> headerArea;
     int midY = 0;
-    float lvl = 0.f, voiced = 0.f, unvoiced = 0.f;
+    float lvl = 0.f, voiced = 0.f, unvoiced = 0.f, carr = 0.f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TalkerEditor)
 };

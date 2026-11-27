@@ -42,13 +42,14 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
     juce::MidiKeyboardState keyboardState;   // on-screen keyboard -> internal carrier
-    std::atomic<float> meterLevel { 0.f }, meterVoiced { 0.f }, meterUnvoiced { 0.f };   // for the editor
+    std::atomic<float> meterLevel { 0.f }, meterVoiced { 0.f }, meterUnvoiced { 0.f },
+                       meterCarrier { 0.f };   // for the editor
 
 private:
     static constexpr int kMaxOrder = 16;
     static constexpr int kMaxLag = 28;   // autocorrelation lags needed for formant shift
 
-    enum Mode { TalkBox = 0, NuVo = 1 };
+    enum Mode { TalkBox = 0, NuVo = 1, Vocoder = 2 };
 
     //--------------------------------------------------------------------------
     struct Biquad
@@ -94,12 +95,42 @@ private:
         int sibDpos = 0;
     };
 
+    // mda-style 2nd-order resonator: y[n] = a0*y[n-1] + a1*y[n-2] + x[n],
+    // two cascaded stages per band give the 4th-order bandpass (Paul Kellett).
+    struct VocStage
+    {
+        float a0 = 0.f, a1 = 0.f, a2 = 0.f;
+        float s1 = 0.f, s2 = 0.f, s3 = 0.f, s4 = 0.f;
+        float process (float x) noexcept
+        {
+            const float t = a0 * s1 + a1 * s2 + x;
+            s2 = s1; s1 = t;
+            const float y = t + a2 * s3 + a1 * s4;
+            s4 = s3; s3 = y;
+            return y;
+        }
+        void reset() noexcept { s1 = s2 = s3 = s4 = 0.f; }
+    };
+
+    // one vocoder band: one resonator on the voice (modulator), one per channel
+    // on the carrier. The envelope follows the voice band and scales the
+    // carrier band output - classic filterbank vocoder.
+    struct VocBand
+    {
+        VocStage voice;
+        VocStage carrier[2];
+        float env = 0.f;
+        float rel = 0.f;
+    };
+
     //--------------------------------------------------------------------------
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     void applyMode (int mode);
     void analyse();
     void step (float voice, float cL, float cR, float& yL, float& yR);  // internal rate
+    void vocStep (float voice, float cL, float cR, float& yL, float& yR);  // host rate (vocoder mode)
+    void setupVocoder();   // bandbank frequencies + envelope coefficients
     float rand01() noexcept;
     void handleMidi (const juce::MidiMessage& m);
     float nextSaw (float glideCoef, float atk, float rel) noexcept;
@@ -156,6 +187,21 @@ private:
 
     // two synthesis channels (L/R)
     Synth ch[2];
+
+    // vocoder mode (host rate): log-spaced bandbank 95 Hz..5 kHz + sibilance HF band
+    static constexpr int kNumVocBands = 15;
+    VocBand vocBand[kNumVocBands];
+    float vocHF = 0.f, vocHFRel = 0.005f;       // sibilance HF band envelope
+    float vocPrev = 0.f;                        // voice first-difference integrator
+    float vocCPrevL = 0.f, vocCPrevR = 0.f;     // carrier first-difference integrators
+    float vocVz0 = 0.f, vocVz1 = 0.f;           // voice pre-emphasis zeros (2nd diff)
+    float vocCz0L = 0.f, vocCz1L = 0.f;         // carrier pre-emphasis zeros, L
+    float vocCz0R = 0.f, vocCz1R = 0.f;         // carrier pre-emphasis zeros, R
+    float vocKval = 0.f;                        // half-rate toggle
+    float vocOoL = 0.f, vocOoR = 0.f;           // held bandbank output (half rate)
+    float vocGain = 0.003f, htAmt = 0.f, hhAmt = 0.f, vocRR = 0.975f;
+    float vocRms = 0.f, vocCRms = 0.f;          // gate + meter envelopes
+    float vocFormant = 999.f, vocSens = -1.f, vocSib = -1.f;  // last setup values
 
     uint32_t rngN = 22222u, rngD = 777u;
     juce::SmoothedValue<float> outGain;

@@ -143,7 +143,8 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     struct Def { const char* id; const char* name; };
     static const Def defs[] = { { "formant", "FORMANT" }, { "order",  "ORDER"    }, { "vuv",    "UNVOICED" },
                                 { "noise",   "NOISE"   }, { "gate",   "GATE"     }, { "drive",  "SATURATE" },
-                                { "glide",   "GLIDE"   }, { "detune", "DETUNE"   }, { "out",    "OUTPUT"   } };
+                                { "sib",     "SIBILANCE" }, { "dry",  "DRY"      }, { "width",  "WIDTH"    },
+                                { "out",     "OUTPUT"  }, { "glide",  "GLIDE"    }, { "detune", "DETUNE"   } };
 
     for (size_t i = 0; i < knobs.size(); ++i)
     {
@@ -165,13 +166,30 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
         k.att = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, defs[i].id, k.slider);
     }
 
-    static const Def sw[] = { { "mode", "NUVO" }, { "saw", "INT. SAW" }, { "hw", "16 BIT" } };
+    static const Def sw[] = { { "mode", "TALKBOX" }, { "saw", "INT. SAW" }, { "hw", "16 BIT" } };
     for (size_t i = 0; i < switches.size(); ++i)
     {
         auto& s = switches[i];
         s.button.setButtonText (sw[i].name);
         addAndMakeVisible (s.button);
-        s.att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, sw[i].id, s.button);
+        if (i == 0)
+        {
+            // 3-position mode selector: click cycles TalkBox -> NuVo -> Vocoder
+            s.button.onClick = [this]
+            {
+                const int cur = (int) proc.apvts.getRawParameterValue ("mode")->load();
+                if (auto* p = proc.apvts.getParameter ("mode"))
+                {
+                    p->beginChangeGesture();
+                    p->setValueNotifyingHost ((float) ((cur + 1) % 3) / 2.0f);
+                    p->endChangeGesture();
+                }
+            };
+        }
+        else
+        {
+            s.att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, sw[i].id, s.button);
+        }
     }
 
     keyboard.setWantsKeyboardFocus (false);
@@ -205,6 +223,12 @@ void TalkerEditor::timerCallback()
     smooth (lvl,      proc.meterLevel.load());
     smooth (voiced,   proc.meterVoiced.load());
     smooth (unvoiced, proc.meterUnvoiced.load());
+    smooth (carr,     proc.meterCarrier.load());
+
+    const int m = (int) proc.apvts.getRawParameterValue ("mode")->load();
+    switches[0].button.setButtonText (m == 0 ? "TALKBOX" : (m == 1 ? "NUVO" : "VOCODER"));
+    switches[0].button.setToggleState (true, juce::dontSendNotification);
+
     repaint (headerArea);
 }
 
@@ -224,7 +248,7 @@ void TalkerEditor::resized()
     keyboard.setKeyWidth (20.f * s);
 
     const auto grid = b.reduced ((int) (8.f * s), (int) (2.f * s));
-    const int rowH = grid.getHeight() / 2;
+    const int rowH = grid.getHeight() / 3;
     const int colW = grid.getWidth() / 5;
     midY = grid.getY() + rowH;
 
@@ -244,11 +268,9 @@ void TalkerEditor::resized()
         k.slider.setBounds (c);
     }
 
-    // three switches in the free slot (row 2, column 5)
-    auto sc = cell (4, 1).reduced (0, (int) (6.f * s));
-    const int sh = sc.getHeight() / 3;
+    // three switches in the bottom row (columns 3-5)
     for (size_t i = 0; i < switches.size(); ++i)
-        switches[i].button.setBounds (sc.removeFromTop (sh).reduced (0, (int) (2.f * s)));
+        switches[i].button.setBounds (cell ((int) (2 + i), 2).reduced ((int) (2.f * s), (int) (10.f * s)));
 }
 
 //==============================================================================
@@ -296,7 +318,7 @@ void TalkerEditor::paint (Graphics& g)
 
     g.setFont (sansBold (10.f * s).withExtraKerningFactor (0.25f));
     g.setColour (amber.withAlpha (0.9f));
-    g.drawText ("LPC VOCODER  -  TALKBOX / NUVO",
+    g.drawText ("LPC + BANDBANK  -  TALKBOX / NUVO / VOCODER",
                 Rectangle<float> (h.getX() + 24.f * s, h.getY() + 58.f * s, 320.f * s, 14.f * s),
                 juce::Justification::centredLeft, false);
 
@@ -312,18 +334,24 @@ void TalkerEditor::paint (Graphics& g)
     g.drawText ("UNVOICED", Rectangle<float> (lx2 - 34.f * s, ly + 14.f * s, 68.f * s, 12.f * s), juce::Justification::centred, false);
 
     const int segs = 12;
-    const float bx = h.getRight() - 176.f * s, by = h.getY() + 58.f * s, bw = 150.f * s, bh = 9.f * s;
-    for (int i = 0; i < segs; ++i)
+    const float bx = h.getRight() - 176.f * s, by = h.getY() + 58.f * s, bw = 72.f * s, bh = 9.f * s;
+    auto levelBar = [&] (float val, float x)
     {
-        const auto seg = Rectangle<float> (bx + (float) i * (bw / segs), by, bw / segs - 2.f * s, bh);
-        const Colour col = i < 8 ? amber : (i < 10 ? Colour (0xffe0652a) : Colour (0xffc9261e));
-        const bool lit = lvl * (float) segs > (float) i + 0.5f;
-        g.setColour (lit ? col : col.withAlpha (0.14f));
-        g.fillRoundedRectangle (seg, 1.5f * s);
-    }
+        for (int i = 0; i < segs; ++i)
+        {
+            const auto seg = Rectangle<float> (x + (float) i * (bw / segs), by, bw / segs - 2.f * s, bh);
+            const Colour col = i < 8 ? amber : (i < 10 ? Colour (0xffe0652a) : Colour (0xffc9261e));
+            const bool lit = val * (float) segs > (float) i + 0.5f;
+            g.setColour (lit ? col : col.withAlpha (0.14f));
+            g.fillRoundedRectangle (seg, 1.5f * s);
+        }
+    };
+    levelBar (lvl, bx);
+    levelBar (carr, bx + 78.f * s);
     g.setFont (sansBold (8.f * s).withExtraKerningFactor (0.15f));
     g.setColour (cream.withAlpha (0.6f));
-    g.drawText ("VOICE LEVEL", Rectangle<float> (bx, by + 11.f * s, bw, 11.f * s), juce::Justification::centredLeft, false);
+    g.drawText ("VOICE",   Rectangle<float> (bx, by + 11.f * s, bw, 11.f * s), juce::Justification::centredLeft, false);
+    g.drawText ("CARRIER", Rectangle<float> (bx + 78.f * s, by + 11.f * s, bw + 10.f * s, 11.f * s), juce::Justification::centredLeft, false);
 
     // grooves
     auto groove = [&] (float y)

@@ -99,7 +99,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
     juce::AudioProcessorValueTreeState::ParameterLayout l;
 
     l.add (std::make_unique<juce::AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode",
-                                                         juce::StringArray { "TalkBox", "NuVo" }, 0));
+                                                         juce::StringArray { "TalkBox", "NuVo", "Vocoder" }, 0));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "saw", 1 }, "Internal Saw", false));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "hw", 1 }, "16-Bit Hardware", false));
 
@@ -178,7 +178,7 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
     envCoef = (float) (1.0 - std::exp (-1.0 / (0.030 * intSr)));
     envAtk  = (float) (1.0 - std::exp (-1.0 / (0.0003 * intSr)));
     gAtk    = (float) (1.0 - std::exp (-1.0 / (0.005 * intSr)));
-    gRel    = (float) (1.0 - std::exp (-1.0 / (0.060 * intSr)));
+    gRel    = (float) (1.0 - std::exp (-1.0 / (0.250 * intSr)));
     gateCur = gateTgt = 0.f;
 
     // anti-alias filters around the internal Nyquist (4th order Butterworth)
@@ -233,6 +233,24 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
     voicePrev = 0.f;
     noteCount = 0; sawEnv = 0.f; bendSemis = 0.f; oscPhase1 = oscPhase2 = 0.0;
 
+    // vocoder bandbank (host rate)
+    formantSt = pFormant->load();
+    sens      = pVuv->load();
+    sibAmt    = pSib->load();
+    widthAmt  = pWidth->load();
+    for (int i = 0; i < kNumVocBands; ++i)
+    {
+        VocBand& B = vocBand[(size_t) i];
+        B.voice.reset();
+        B.carrier[0].reset();
+        B.carrier[1].reset();
+        B.env = B.rel = 0.f;
+    }
+    vocHF = vocOoL = vocOoR = vocPrev = vocCPrevL = vocCPrevR = 0.f;
+    vocVz0 = vocVz1 = vocCz0L = vocCz1L = vocCz0R = vocCz1R = 0.f;
+    vocKval = vocRms = vocCRms = 0.f;
+    setupVocoder();
+
     lastMode = -1;
     applyMode ((int) pMode->load());
 
@@ -270,6 +288,51 @@ void TalkerAudioProcessor::applyMode (int mode)
         const double x = 2.0 * kPi * lagHz * i / intSr;
         lagWin[i] = (float) std::exp (-0.5 * x * x);
     }
+}
+
+//==============================================================================
+// Vocoder band bank (mdaVocoder design, Paul Kellett): 15 fixed bands from
+// 95 Hz to 5 kHz, each band a pair of 2-pole resonators. The formant control
+// shifts the whole bank; the resonance radius comes from the sens knob
+// (filter Q in vocoder mode). Deep bands get slower envelope speeds to stop
+// low-band roughness, top bands stay fast for consonants.
+//==============================================================================
+void TalkerAudioProcessor::setupVocoder()
+{
+    vocFormant = formantSt;
+    vocSens    = sens;
+
+    static const float bandHz[kNumVocBands] =
+        { 95.f, 195.f, 350.f, 540.f, 750.f, 1000.f, 1250.f, 1500.f,
+          1750.f, 2000.f, 2300.f, 2750.f, 3250.f, 4000.f, 5000.f };
+
+    const double tpofs = 2.0 * kPi / hostSr;
+    const double rr = 1.0 - std::pow (10.0, -1.0 - 1.2 * (double) juce::jlimit (0.f, 1.f, sens));
+    vocRR = (float) rr;
+    const float sh = std::exp2 (formantSt / 12.0f);   // band range shift = formant
+
+    const float baseSpd = 0.0073f;                    // mda default envelope speed
+    const double relR = 0.022 / (double) kNumVocBands;
+
+    for (int i = 0; i < kNumVocBands; ++i)
+    {
+        VocBand& B = vocBand[(size_t) i];
+        const double f = (double) bandHz[i] * sh;
+
+        const double th1 = std::acos (juce::jlimit (-1.0, 1.0,
+                               (2.0 * rr * std::cos (tpofs * f)) / (1.0 + rr * rr)));
+        const double f2 = f * 0.96;   // 2nd stage slightly detuned: no resonance peaks
+        const double th2 = std::acos (juce::jlimit (-1.0, 1.0,
+                                (2.0 * rr * std::cos (tpofs * f2)) / (1.0 + rr * rr)));
+
+        B.voice.a0 = B.carrier[0].a0 = B.carrier[1].a0 = (float) (2.0 * rr * std::cos (th1));
+        B.voice.a1 = B.carrier[0].a1 = B.carrier[1].a1 = (float) (-rr * rr);
+        B.voice.a2 = B.carrier[0].a2 = B.carrier[1].a2 = (float) (2.0 * rr * std::cos (th2));
+
+        B.rel = juce::jmax ((float) (0.025 - relR * (double) (kNumVocBands - i)), baseSpd);
+    }
+
+    vocHFRel = 0.5f * baseSpd;   // sibilance band runs at full rate: half the speed
 }
 
 float TalkerAudioProcessor::rand01() noexcept
@@ -507,6 +570,94 @@ void TalkerAudioProcessor::step (float voice, float cL, float cR, float& yL, flo
 }
 
 //==============================================================================
+// One sample at the host rate (vocoder mode). 15-band filterbank vocoder in
+// the style of Paul Kellett's mdaVocoder: the voice band envelopes scale the
+// band-passed carrier; a sibilance HF band adds "hi thru" (voice HF) and
+// "hi band" (carrier HF). The bank runs at half the host rate.
+//==============================================================================
+void TalkerAudioProcessor::vocStep (float voice, float cL, float cR, float& yL, float& yR)
+{
+    // ---- voice pre-emphasis + sibilance HF band ---------------------------------
+    const float dV = voice - vocPrev;               // first difference
+    vocPrev = voice;
+
+    const float axV = std::abs (dV);
+    vocHF -= vocHFRel * (vocHF - axV);              // HF envelope (full rate)
+
+    const float dCL = cL - vocCPrevL;
+    const float dCR = cR - vocCPrevR;
+    vocCPrevL = cL;
+    vocCPrevR = cR;
+
+    float oL = vocHF * (htAmt * dV + hhAmt * dCL);  // hi thru + hi band (L)
+    float oR = vocHF * (htAmt * dV + hhAmt * dCR);  // hi thru + hi band (R)
+
+    // ---- band bank at half rate --------------------------------------------------
+    vocKval += 1.f;
+    if (vocKval >= 2.f)
+    {
+        vocKval -= 2.f;
+
+        // pre-emphasis zeros applied once here instead of in every resonator
+        const float aa = dV + vocVz1 - vocVz0 - vocVz0;
+        vocVz1 = vocVz0; vocVz0 = dV;
+
+        const float mono = 0.5f * (cL + cR);
+        const float cinL = mono + widthAmt * (cL - mono);
+        const float cinR = mono + widthAmt * (cR - mono);
+        const float bbL = cinL + vocCz1L - vocCz0L - vocCz0L;
+        vocCz1L = vocCz0L; vocCz0L = cinL;
+        const float bbR = cinR + vocCz1R - vocCz0R - vocCz0R;
+        vocCz1R = vocCz0R; vocCz0R = cinR;
+
+        float ooL = 0.f, ooR = 0.f;
+        for (int i = 0; i < kNumVocBands; ++i)
+        {
+            VocBand& B = vocBand[(size_t) i];
+
+            // modulator band -> envelope
+            const float vb = B.voice.process (aa);
+            const float ex = std::abs (vb);
+            B.env -= B.rel * (B.env - ex);
+
+            // carrier bands per channel, scaled by the voice envelope
+            ooL += B.carrier[0].process (bbL) * B.env;
+            ooR += B.carrier[1].process (bbR) * B.env;
+        }
+        vocOoL = ooL;
+        vocOoR = ooR;
+    }
+
+    oL += vocGain * vocOoL;
+    oR += vocGain * vocOoR;
+
+    // level envelopes for gate/meter display
+    vocRms  += (voice * voice - vocRms) * 0.003f;
+    vocCRms += ((cL * cL + cR * cR) * 0.5f - vocCRms) * 0.003f;
+
+    // ---- saturation + 16-bit, per channel ----------------------------------------
+    for (int ci = 0; ci < 2; ++ci)
+    {
+        float y = (ci == 0) ? oL : oR;
+
+        if (driveAmt > 0.001f)
+        {
+            const float g = 1.0f + 8.0f * driveAmt;
+            y = std::tanh (y * g) / std::sqrt (g);
+        }
+        if (hardware)
+        {
+            constexpr float q = 1.0f / 32768.0f;
+            const float d = (rand01() - rand01()) * q;
+            y = std::round ((y + d) / q) * q;
+        }
+        if (ci == 0) yL = y; else yR = y;
+    }
+
+    if (std::abs (vocHF) < 1e-10f) vocHF = 0.f;   // catch envelope denormal
+}
+
+//==============================================================================
 //==============================================================================
 // Internal carrier: mono, last-note priority, two PolyBLEP saws (detunable)
 //==============================================================================
@@ -611,6 +762,17 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     detuneCt  = pDetune->load();
     outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
 
+    if (mode == Vocoder)
+    {
+        // light per-block gains (band coefficients refresh only when needed)
+        htAmt  = 0.4f * sibAmt;
+        hhAmt  = 2.0f * sibAmt * sibAmt;
+        const float outMda = juce::jlimit (-0.1f, 0.8f, (pOut->load() + 20.f) / 40.f);
+        vocGain = std::pow (10.0f, 2.0f * outMda - 3.0f * vocRR - 2.0f) * 4.0f;
+        if (formantSt != vocFormant || sens != vocSens)
+            setupVocoder();
+    }
+
     const float glideCoef = glideMs < 1.f ? 1.f : (float) (1.0 - std::exp (-1.0 / ((double) glideMs * 0.001 * hostSr)));
     const float sawAtk = (float) (1.0 - std::exp (-1.0 / (0.003 * hostSr)));
     const float sawRel = (float) (1.0 - std::exp (-1.0 / (0.040 * hostSr)));
@@ -638,6 +800,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     if (numOut == 0) return;
 
     auto midiIt = midi.begin();
+    float cPk = 0.f;   // carrier peak for the meter
 
     for (int s = 0; s < numSamples; ++s)
     {
@@ -660,6 +823,23 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         }
 
         const float v = vL != nullptr ? 0.5f * (vL[s] + vR[s]) : 0.f;
+        cPk = juce::jmax (cPk, std::abs (c0), std::abs (c1));
+
+        if (mode == Vocoder)
+        {
+            float y0 = 0.f, y1 = 0.f;
+            vocStep (v, c0, c1, y0, y1);
+            const float g = outGain.getNextValue();
+            y0 = dryAmt * c0 + (1.f - dryAmt) * y0;
+            y1 = dryAmt * c1 + (1.f - dryAmt) * y1;
+            y0 *= g; y1 *= g;
+            outBus.getWritePointer (0)[s] = y0;
+            if (numOut > 1)
+                outBus.getWritePointer (1)[s] = y1;
+            else
+                outBus.getWritePointer (0)[s] = 0.5f * (y0 + y1);
+            continue;
+        }
 
         // sibilance recovery: fast HF envelope of the voice gates a parallel
         // HF band of the carrier (delayed by the engine latency to stay aligned)
@@ -722,6 +902,17 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             outBus.getWritePointer (1)[s] = yOut[1];
         else
             outBus.getWritePointer (0)[s] = 0.5f * (yOut[0] + yOut[1]);
+    }
+
+    // meters: carrier peak in both modes; voice from the RMS envelope in vocoder mode
+    const float cpkDb = 10.0f * std::log10 (cPk * cPk + 1e-12f);
+    meterCarrier.store (juce::jlimit (0.f, 1.f, (cpkDb + 80.f) / 80.f), std::memory_order_relaxed);
+    if (mode == Vocoder)
+    {
+        const float vdB = 10.0f * std::log10 (vocRms + 1e-12f);
+        meterLevel.store (juce::jlimit (0.f, 1.f, (vdB + 80.f) / 80.f), std::memory_order_relaxed);
+        meterVoiced.store (0.f, std::memory_order_relaxed);
+        meterUnvoiced.store (0.f, std::memory_order_relaxed);
     }
 
     for (int chn = getTotalNumOutputChannels(); chn < buffer.getNumChannels(); ++chn)
