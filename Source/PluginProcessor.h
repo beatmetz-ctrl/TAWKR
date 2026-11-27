@@ -48,7 +48,7 @@ public:
 private:
     static constexpr int kMaxOrder = 16;
 
-    enum Mode { TalkBox = 0, NuVo = 1 };
+    enum Mode { TalkBox = 0, NuVo = 1, Vocoder = 2 };
 
     //--------------------------------------------------------------------------
     struct Biquad
@@ -65,12 +65,20 @@ private:
         void reset() noexcept { z1 = z2 = 0.f; }
 
         void setLowpass (double fs, double f, double q);
+        void setHighpass (double fs, double f, double q);
         void setBandpass (double fs, double f, double q);
         void setPeak (double fs, double f, double q, double gainDb);
         void setHighShelf (double fs, double f, double q, double gainDb);
 
     private:
         void set (double B0, double B1, double B2, double A0, double A1, double A2);
+    };
+
+    // one vocoder band: HP+LP pair (internal rate) + envelope follower
+    struct Band
+    {
+        Biquad hp, lp;
+        float env = 0.f;
     };
 
     //--------------------------------------------------------------------------
@@ -85,7 +93,7 @@ private:
     // parameters
     std::atomic<float> *pMode = nullptr, *pOrder = nullptr, *pForm = nullptr, *pVuv = nullptr,
                        *pNoise = nullptr, *pGate = nullptr, *pDrive = nullptr, *pSib = nullptr,
-                       *pHw = nullptr, *pOut = nullptr;
+                       *pDry = nullptr, *pHw = nullptr, *pOut = nullptr;
 
     // rates
     double hostSr = 44100.0, intSr = 16000.0;
@@ -100,6 +108,13 @@ private:
     float sibEnv = 0.f, sibRms = 0.f, sibAtk = 0.f, sibRel = 0.f, sibSlow = 0.f;
     float sibDelay[64] = {};
     int sibDpos = 0, sibDlen = 0;
+
+    // vocoder mode: 16 log-spaced bands (internal rate)
+    static constexpr int kNumBands = 16;
+    Band vBand[kNumBands], cBand[kNumBands];
+    float bandEdge[kNumBands + 1] = {};
+    float bandAtk = 0.f, bandRel = 0.f, modeW = 0.f;
+    int curMode = 0;
 
     // internal-rate tone shaping
     Biquad peak, shelf;
@@ -137,7 +152,7 @@ private:
     // cached parameter values
     int order = 12;
     float sens = 0.5f, gateDb = -60.f, noiseGain = 1.f, driveAmt = 0.f, sibAmt = 0.35f,
-          formShift = 0.f;
+          formShift = 0.f, dryAmt = 0.f;
     bool hardware = false;
 
     float vRms = 0.f, vRmsCoef = 0.f;

@@ -32,6 +32,12 @@ void TalkerAudioProcessor::Biquad::setLowpass (double fs, double f, double q)
     set ((1.0 - c) * 0.5, 1.0 - c, (1.0 - c) * 0.5, 1.0 + al, -2.0 * c, 1.0 - al);
 }
 
+void TalkerAudioProcessor::Biquad::setHighpass (double fs, double f, double q)
+{
+    const double w0 = 2.0 * kPi * f / fs, c = std::cos (w0), al = std::sin (w0) / (2.0 * q);
+    set ((1.0 + c) * 0.5, -(1.0 + c), (1.0 + c) * 0.5, 1.0 + al, -2.0 * c, 1.0 - al);
+}
+
 void TalkerAudioProcessor::Biquad::setBandpass (double fs, double f, double q)
 {
     const double w0 = 2.0 * kPi * f / fs, c = std::cos (w0), al = std::sin (w0) / (2.0 * q);
@@ -74,6 +80,7 @@ TalkerAudioProcessor::TalkerAudioProcessor()
     pGate  = apvts.getRawParameterValue ("gate");
     pDrive = apvts.getRawParameterValue ("drive");
     pSib   = apvts.getRawParameterValue ("sib");
+    pDry   = apvts.getRawParameterValue ("dry");
     pHw    = apvts.getRawParameterValue ("hw");
     pOut   = apvts.getRawParameterValue ("out");
 }
@@ -84,7 +91,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
     juce::AudioProcessorValueTreeState::ParameterLayout l;
 
     l.add (std::make_unique<juce::AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode",
-                                                         juce::StringArray { "TalkBox", "NuVo" }, 0));
+                                                         juce::StringArray { "TalkBox", "NuVo", "Vocoder" }, 0));
     l.add (std::make_unique<juce::AudioParameterInt> (ParameterID { "order", 1 }, "LPC Order", 6, 16, 12));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "form", 1 }, "Formant Shift",
                                                         juce::NormalisableRange<float> (-1.f, 1.f, 0.01f), 0.f));
@@ -98,6 +105,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
                                                         juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "sib", 1 }, "Sibilance Recovery",
                                                         juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.35f));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "dry", 1 }, "Dry Blend",
+                                                        juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.f));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "hw", 1 }, "16-Bit Hardware", false));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "out", 1 }, "Output (dB)",
                                                         juce::NormalisableRange<float> (-24.f, 12.f, 0.1f), 0.f));
@@ -214,6 +223,24 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
     std::fill (std::begin (fwState), std::end (fwState), 0.f);
     fwLam = 0.f;
 
+    // vocoder band filterbank: 16 log-spaced bands, 80 Hz .. 7.2 kHz (internal rate)
+    bandEdge[0] = 80.0f;
+    for (int i = 1; i <= kNumBands; ++i)
+        bandEdge[i] = 80.0f * (float) std::pow (7.2e3 / 80.0, (double) i / (double) kNumBands);
+    for (int i = 0; i < kNumBands; ++i)
+    {
+        vBand[i].hp.setHighpass (intSr, bandEdge[i], 0.7071);
+        vBand[i].lp.setLowpass (intSr, bandEdge[i + 1], 0.7071);
+        cBand[i].hp.setHighpass (intSr, bandEdge[i], 0.7071);
+        cBand[i].lp.setLowpass (intSr, bandEdge[i + 1], 0.7071);
+        vBand[i].hp.reset(); vBand[i].lp.reset(); vBand[i].env = 0.f;
+        cBand[i].hp.reset(); cBand[i].lp.reset(); cBand[i].env = 0.f;
+    }
+    bandAtk = (float) (1.0 - std::exp (-1.0 / (0.003 * intSr)));
+    bandRel = (float) (1.0 - std::exp (-1.0 / (0.030 * intSr)));
+    modeW = 0.f;
+    curMode = (int) pMode->load();
+
     peak.reset();
     shelf.reset();
 
@@ -310,6 +337,15 @@ void TalkerAudioProcessor::analyse()
     uTgt = juce::jlimit (0.0f, 1.0f, 0.35f * score + 0.65f * (1.0f - confV));
 
     gateTgt = ramp (dB, gateDb - 6.f, gateDb);
+
+    // vocoder mode: LPC analysis is not needed
+    if (curMode == Vocoder)
+    {
+        std::fill (std::begin (kTgt), std::end (kTgt), 0.f);
+        gainTgt = 0.f;
+        uTgt = 0.f;
+        return;
+    }
 
     // --- autocorrelation of the pre-emphasised, windowed frame ---------------
     double R[kMaxOrder + 1] = {};
@@ -461,7 +497,7 @@ float TalkerAudioProcessor::detectPitch()
             lagF = (float) bestLag + 0.5f * (ym - yp) / den;
     }
 
-    const float f0 = intSr / juce::jmax (4.0f, lagF);
+    const float f0 = (float) (intSr / juce::jmax (4.0f, lagF));
     pitchHzSm += (f0 - pitchHzSm) * 0.1f;
     pitchHz.store (bestR > 0.4f ? pitchHzSm : 0.f);
     return bestR;
@@ -554,6 +590,22 @@ float TalkerAudioProcessor::step (float voice, float carrier)
     float y = f + preEmphCur * deemPrev;
     deemPrev = y;
 
+    // vocoder mode: 16-band filterbank, crossfaded in for click-free switching
+    modeW += ((curMode == Vocoder ? 1.0f : 0.0f) - modeW) * 0.002f;
+    if (modeW > 0.0005f)
+    {
+        float yv = 0.f;
+        for (int i = 0; i < kNumBands; ++i)
+        {
+            const float vb = vBand[i].lp.process (vBand[i].hp.process (voice));
+            const float cb = cBand[i].lp.process (cBand[i].hp.process (carrier));
+            const float av = std::abs (vb);
+            vBand[i].env += (av - vBand[i].env) * (av > vBand[i].env ? bandAtk : bandRel);
+            yv += cb * vBand[i].env;
+        }
+        y = modeW * yv + (1.0f - modeW) * y;
+    }
+
     // mode colouring
     y = peak.process (y);
     y = shelf.process (y);
@@ -584,6 +636,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // refresh parameters
     const int mode = (int) pMode->load();
     if (mode != lastMode) applyMode (mode);
+    curMode = mode;
 
     order     = juce::jlimit (6, kMaxOrder, (int) pOrder->load());
     formShift = pForm->load();
@@ -592,6 +645,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     gateDb    = pGate->load();
     driveAmt  = pDrive->load();
     sibAmt    = pSib->load();
+    dryAmt    = pDry->load();
     hardware  = pHw->load() > 0.5f;
     outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
 
@@ -655,6 +709,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                         + t * ((3.0f * (p1 - p2)) + (p3 - p0)))));
         y = lpO[2].process (lpO[1].process (lpO[0].process (y)));
         y += sib * xCd;   // parallel sibilance path, injected above the anti-image filter
+        y = dryAmt * c + (1.0f - dryAmt) * y;   // dry blend (raw carrier)
         y *= outGain.getNextValue();
 
         for (int ch = 0; ch < numOut; ++ch)
