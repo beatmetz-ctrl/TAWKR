@@ -34,3 +34,8 @@ Thumbs.db
 _mda*/
 _zip*/
 *.tar.bz2
+
+# test binaries
+test/*.exe
+test/*_out.txt
+test/*.obj
