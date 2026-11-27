@@ -13,6 +13,14 @@ namespace
         const float t = juce::jlimit (0.0f, 1.0f, (x - lo) / (hi - lo));
         return t * t * (3.0f - 2.0f * t);
     }
+
+    // PolyBLEP residual for band-limited saw edges (t = phase 0..1, dt = phase increment)
+    inline double polyBlep (double t, double dt) noexcept
+    {
+        if (t < dt)       { t /= dt;               return t + t - t * t - 1.0; }
+        if (t > 1.0 - dt) { t = (t - 1.0) / dt;    return t * t + t + t + 1.0; }
+        return 0.0;
+    }
 }
 
 //==============================================================================
@@ -31,18 +39,6 @@ void TalkerAudioProcessor::Biquad::setLowpass (double fs, double f, double q)
 {
     const double w0 = 2.0 * kPi * f / fs, c = std::cos (w0), al = std::sin (w0) / (2.0 * q);
     set ((1.0 - c) * 0.5, 1.0 - c, (1.0 - c) * 0.5, 1.0 + al, -2.0 * c, 1.0 - al);
-}
-
-void TalkerAudioProcessor::Biquad::setHighpass (double fs, double f, double q)
-{
-    const double w0 = 2.0 * kPi * f / fs, c = std::cos (w0), al = std::sin (w0) / (2.0 * q);
-    set ((1.0 + c) * 0.5, -(1.0 + c), (1.0 + c) * 0.5, 1.0 + al, -2.0 * c, 1.0 - al);
-}
-
-void TalkerAudioProcessor::Biquad::setBandpass (double fs, double f, double q)
-{
-    const double w0 = 2.0 * kPi * f / fs, c = std::cos (w0), al = std::sin (w0) / (2.0 * q);
-    set (al, 0.0, -al, 1.0 + al, -2.0 * c, 1.0 - al);
 }
 
 void TalkerAudioProcessor::Biquad::setPeak (double fs, double f, double q, double gainDb)
@@ -75,45 +71,46 @@ TalkerAudioProcessor::TalkerAudioProcessor()
 {
     pMode  = apvts.getRawParameterValue ("mode");
     pOrder = apvts.getRawParameterValue ("order");
-    pForm  = apvts.getRawParameterValue ("form");
     pVuv   = apvts.getRawParameterValue ("vuv");
     pNoise = apvts.getRawParameterValue ("noise");
     pGate  = apvts.getRawParameterValue ("gate");
     pDrive = apvts.getRawParameterValue ("drive");
-    pSib   = apvts.getRawParameterValue ("sib");
-    pDry   = apvts.getRawParameterValue ("dry");
-    pWidth = apvts.getRawParameterValue ("width");
     pHw    = apvts.getRawParameterValue ("hw");
     pOut   = apvts.getRawParameterValue ("out");
+    pFormant = apvts.getRawParameterValue ("formant");
+    pSaw     = apvts.getRawParameterValue ("saw");
+    pGlide   = apvts.getRawParameterValue ("glide");
+    pDetune  = apvts.getRawParameterValue ("detune");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::createLayout()
 {
     using juce::ParameterID;
+    using Attr = juce::AudioParameterFloatAttributes;
     juce::AudioProcessorValueTreeState::ParameterLayout l;
 
     l.add (std::make_unique<juce::AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode",
-                                                         juce::StringArray { "TalkBox", "NuVo", "Vocoder" }, 0));
-    l.add (std::make_unique<juce::AudioParameterInt> (ParameterID { "order", 1 }, "LPC Order", 6, 16, 12));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "form", 1 }, "Formant Shift",
-                                                        juce::NormalisableRange<float> (-1.f, 1.f, 0.01f), 0.f));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "vuv", 1 }, "Unvoiced Sens",
-                                                        juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.5f));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "noise", 1 }, "Noise Level",
-                                                        juce::NormalisableRange<float> (0.f, 2.f, 0.01f), 1.0f));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "gate", 1 }, "Voice Gate (dB)",
-                                                        juce::NormalisableRange<float> (-80.f, -20.f, 0.1f), -60.f));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "drive", 1 }, "Saturation",
-                                                        juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.f));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "sib", 1 }, "Sibilance Recovery",
-                                                        juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.35f));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "dry", 1 }, "Dry Blend",
-                                                        juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.f));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "width", 1 }, "Stereo Width",
-                                                        juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.5f));
+                                                         juce::StringArray { "TalkBox", "NuVo" }, 0));
+    l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "saw", 1 }, "Internal Saw", false));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "hw", 1 }, "16-Bit Hardware", false));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "out", 1 }, "Output (dB)",
-                                                        juce::NormalisableRange<float> (-24.f, 12.f, 0.1f), 0.f));
+
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "formant", 1 }, "Formant",
+               juce::NormalisableRange<float> (-7.f, 7.f, 0.1f), 0.f, Attr().withLabel (" st")));
+    l.add (std::make_unique<juce::AudioParameterInt> (ParameterID { "order", 1 }, "LPC Order", 6, 16, 12));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "vuv", 1 }, "Unvoiced Sens",
+               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.5f));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "noise", 1 }, "Noise Level",
+               juce::NormalisableRange<float> (0.f, 2.f, 0.01f), 1.0f));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "gate", 1 }, "Voice Gate",
+               juce::NormalisableRange<float> (-80.f, -20.f, 0.1f), -60.f, Attr().withLabel (" dB")));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "drive", 1 }, "Saturation",
+               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.f));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "glide", 1 }, "Glide",
+               juce::NormalisableRange<float> (0.f, 1000.f, 1.f, 0.4f), 0.f, Attr().withLabel (" ms")));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "detune", 1 }, "Detune",
+               juce::NormalisableRange<float> (0.f, 50.f, 0.1f), 0.f, Attr().withLabel (" ct")));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "out", 1 }, "Output",
+               juce::NormalisableRange<float> (-24.f, 12.f, 0.1f), 0.f, Attr().withLabel (" dB")));
     return l;
 }
 
@@ -138,6 +135,7 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
     decim = juce::jmax (1, (int) std::lround (sampleRate / 16000.0));
     intSr = sampleRate / (double) decim;
     phase = 0;
+    prevOut = curOut = 0.f;
 
     // analysis: 20 ms window, 10 ms hop (coefficients are refreshed every 10 ms)
     winLen  = juce::jmax (32, (int) std::lround (0.020 * intSr));
@@ -164,122 +162,30 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
     gSm     = (float) (1.0 - std::exp (-1.0 / (0.004 * intSr)));
     uSm     = (float) (1.0 - std::exp (-1.0 / (0.004 * intSr)));
     envCoef = (float) (1.0 - std::exp (-1.0 / (0.030 * intSr)));
-    gAtk    = (float) (1.0 - std::exp (-1.0 / (0.005 * intSr)));
-    gRel    = (float) (1.0 - std::exp (-1.0 / (0.060 * intSr)));
-    gateCur = gateTgt = 0.f;
+    envAtk  = (float) (1.0 - std::exp (-1.0 / (0.0003 * intSr)));
 
-    // anti-alias filters around the internal Nyquist (4th order Butterworth)
+    // 4th order Butterworth around the internal Nyquist (host-rate filters)
     const double fc = juce::jmin (7000.0, 0.45 * intSr);
-    lpV[0].setLowpass (hostSr, fc, 0.5412);
-    lpV[1].setLowpass (hostSr, fc, 1.3066);
-    lpV[0].reset();
-    lpV[1].reset();
-
-    // anti-image filter after upsampling: 6th order Butterworth (steeper, clearer top end)
-    const double q6[3] = { 0.5176, 0.7071, 1.9319 };
-    for (int ci = 0; ci < 2; ++ci)
+    for (auto* arr : { lpV, lpC, lpO })
     {
-        ch[ci].lpC[0].setLowpass (hostSr, fc, 0.5412);
-        ch[ci].lpC[1].setLowpass (hostSr, fc, 1.3066);
-        ch[ci].lpC[0].reset();
-        ch[ci].lpC[1].reset();
-        for (int i = 0; i < 3; ++i)
-        {
-            ch[ci].lpO[i].setLowpass (hostSr, fc, q6[i]);
-            ch[ci].lpO[i].reset();
-        }
-        std::fill (std::begin (ch[ci].outHist), std::end (ch[ci].outHist), 0.f);
+        arr[0].setLowpass (hostSr, fc, 0.5412);
+        arr[1].setLowpass (hostSr, fc, 1.3066);
+        arr[0].reset();
+        arr[1].reset();
     }
 
-    // sibilance recovery: 4-8 kHz band of the voice, parallel HF excitation from the carrier
-    sibVbp.setBandpass (hostSr, 5600.0, 0.7);
-    sibVbp.reset();
-    sibEnv = sibRms = 0.f;
-    sibAtk  = (float) (1.0 - std::exp (-1.0 / (0.0015 * hostSr)));
-    sibRel  = (float) (1.0 - std::exp (-1.0 / (0.045 * hostSr)));
-    sibSlow = (float) (1.0 - std::exp (-1.0 / (0.080 * hostSr)));
-    sibDlen = juce::jlimit (0, 63, decim);
-    for (int ci = 0; ci < 2; ++ci)
-    {
-        ch[ci].sibCbp.setBandpass (hostSr, 5200.0, 0.6);
-        ch[ci].sibCbp.reset();
-        std::fill (std::begin (ch[ci].sibDelay), std::end (ch[ci].sibDelay), 0.f);
-        ch[ci].sibDpos = 0;
-    }
+    peak.reset();
+    shelf.reset();
 
-    // pitch detection: ~32 ms window, lags for 55..400 Hz
-    pMinLag = juce::jmax (8, (int) std::lround (intSr / 400.0));
-    pMaxLag = juce::jmax (pMinLag + 8, (int) std::lround (intSr / 55.0));
-    pWinLen = juce::jmax (pMaxLag + 64, (int) std::lround (0.032 * intSr));
-    pWpos   = 0;
-    pRing.assign ((size_t) pWinLen + pMaxLag + 16, 0.f);
-    pBuf.assign ((size_t) pWinLen + pMaxLag + 16, 0.f);
-    pCum.assign ((size_t) pWinLen + pMaxLag + 2, 0.0);
-    pAcf.assign ((size_t) pMaxLag + 2, 0.f);
-    pFade.resize (64);
-    for (int i = 0; i < 64; ++i)
-        pFade[(size_t) i] = 0.5f - 0.5f * (float) std::cos (kPi * (double) i / 63.0);
-    pitchHzSm = 0.f;
-    pitchHz.store (0.f);
-    vRms = 0.f;
-    cRms = 0.f;
-    vRmsCoef = (float) (1.0 - std::exp (-1.0 / (0.150 * hostSr)));
-    vRms = 0.f;
-    vRmsCoef = (float) (1.0 - std::exp (-1.0 / (0.150 * hostSr)));
-
-    // Pascal's triangle for the formant-shift warping
-    for (int n = 0; n <= kMaxOrder; ++n)
-    {
-        pascal[n][0] = 1.0;
-        for (int k = 1; k <= n; ++k)
-            pascal[n][k] = pascal[n - 1][k - 1] + (k <= n - 1 ? pascal[n - 1][k] : 0.0);
-    }
-    // vocoder band filterbank: 16 log-spaced bands, 80 Hz .. 7.2 kHz (internal rate)
-    bandEdge[0] = 80.0f;
-    for (int i = 1; i <= kNumBands; ++i)
-        bandEdge[i] = 80.0f * (float) std::pow (7.2e3 / 80.0, (double) i / (double) kNumBands);
-    for (int i = 0; i < kNumBands; ++i)
-    {
-        vBand[i].hp.setHighpass (intSr, bandEdge[i], 0.7071);
-        vBand[i].lp.setLowpass (intSr, bandEdge[i + 1], 0.7071);
-        vBand[i].hp.reset(); vBand[i].lp.reset(); vBand[i].env = 0.f;
-        for (int ci = 0; ci < 2; ++ci)
-        {
-            ch[ci].cBand[i].hp.setHighpass (intSr, bandEdge[i], 0.7071);
-            ch[ci].cBand[i].lp.setLowpass (intSr, bandEdge[i + 1], 0.7071);
-            ch[ci].cBand[i].hp.reset(); ch[ci].cBand[i].lp.reset(); ch[ci].cBand[i].env = 0.f;
-        }
-    }
-    bandAtk = (float) (1.0 - std::exp (-1.0 / (0.003 * intSr)));
-    bandRel = (float) (1.0 - std::exp (-1.0 / (0.030 * intSr)));
-    modeW = 0.f;
-    curMode = (int) pMode->load();
-
-    for (int ci = 0; ci < 2; ++ci)
-    {
-        peak[ci].reset();
-        shelf[ci].reset();
-        std::fill (std::begin (ch[ci].bState),  std::end (ch[ci].bState),  0.f);
-        std::fill (std::begin (ch[ci].fwState), std::end (ch[ci].fwState), 0.f);
-        ch[ci].envC = ch[ci].deemPrev = ch[ci].fwLam = 0.f;
-    }
-    std::fill (std::begin (kCur), std::end (kCur), 0.f);
-    std::fill (std::begin (kTgt), std::end (kTgt), 0.f);
-    gainCur = gainTgt = uCur = uTgt = 0.f;
-    voicePrev = 0.f;
+    std::fill (std::begin (kCur),   std::end (kCur),   0.f);
+    std::fill (std::begin (kTgt),   std::end (kTgt),   0.f);
+    std::fill (std::begin (bState), std::end (bState), 0.f);
+    gainCur = gainTgt = uCur = uTgt = envC = 0.f;
+    voicePrev = deemPrev = 0.f;
+    noteCount = 0; sawEnv = 0.f; bendSemis = 0.f; oscPhase1 = oscPhase2 = 0.0;
 
     lastMode = -1;
     applyMode ((int) pMode->load());
-
-    // start in the target state (no transition artifacts on load)
-    preEmphCur  = preEmphTgt;
-    peakGainCur = peakGainTgt;
-    shelfGainCur = shelfGainTgt;
-    for (int ci = 0; ci < 2; ++ci)
-    {
-        peak[ci].setPeak (intSr, 1100.0, 0.9, peakGainTgt);
-        shelf[ci].setHighShelf (intSr, 3500.0, 0.7, shelfGainTgt);
-    }
 
     outGain.reset (hostSr, 0.02);
     outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
@@ -294,17 +200,17 @@ void TalkerAudioProcessor::applyMode (int mode)
     lastMode = mode;
     const double lagHz = (mode == NuVo) ? 40.0 : 100.0;
 
-    // targets only - step() ramps them for click-free transitions
-    preEmphTgt   = (mode == NuVo) ? 0.97f : 0.90f;
-    wn           = (mode == NuVo) ? 3e-5f : 2e-4f;
-    peakGainTgt  = (mode == TalkBox) ? 4.0f : 0.0f;
-    shelfGainTgt = (mode == NuVo) ? 4.0f : 0.0f;
+    preEmph = (mode == NuVo) ? 0.97f : 0.90f;
+    wn      = (mode == NuVo) ? 3e-5f : 2e-4f;
 
     for (int i = 0; i <= kMaxOrder; ++i)
     {
         const double x = 2.0 * kPi * lagHz * i / intSr;
         lagWin[i] = (float) std::exp (-0.5 * x * x);
     }
+
+    peak.setPeak (intSr, 1100.0, 0.9, mode == TalkBox ? 4.0 : 0.0);
+    shelf.setHighShelf (intSr, 3500.0, 0.7, mode == NuVo ? 4.0 : 0.0);
 }
 
 float TalkerAudioProcessor::rand01() noexcept
@@ -350,42 +256,52 @@ void TalkerAudioProcessor::analyse()
     const float uZ   = ramp (zcr, 0.18f, 0.38f);          // many zero crossings -> noisy
     const float uR   = ramp (0.7f - r1n, 0.0f, 0.5f);     // low lag-1 correlation -> noisy
     const float score = 0.5f * (uZ + uR);
+    const float thr  = 0.9f - 0.6f * sens;
+    uTgt = ramp (score, thr - 0.15f, thr + 0.15f);
 
-    // pitch confidence is the primary voiced/unvoiced cue (only when audible)
-    const float conf  = (dB > gateDb - 18.0f) ? detectPitch() : 0.f;
-    const float thr   = 0.9f - 0.6f * sens;
-    const float confV = ramp (conf, thr - 0.10f, thr + 0.10f);
-    uTgt = juce::jlimit (0.0f, 1.0f, 0.35f * score + 0.65f * (1.0f - confV));
+    const float gate = ramp (dB, gateDb - 6.f, gateDb);
 
-    gateTgt = ramp (dB, gateDb - 6.f, gateDb);
-
-    // vocoder mode: LPC analysis is not needed
-    if (curMode == Vocoder)
-    {
-        std::fill (std::begin (kTgt), std::end (kTgt), 0.f);
-        gainTgt = 0.f;
-        uTgt = 0.f;
-        return;
-    }
+    // meters for the editor
+    meterLevel.store    (juce::jlimit (0.f, 1.f, (dB + 80.f) / 80.f), std::memory_order_relaxed);
+    meterVoiced.store   ((1.f - uTgt) * gate, std::memory_order_relaxed);
+    meterUnvoiced.store (uTgt * gate,         std::memory_order_relaxed);
 
     // --- autocorrelation of the pre-emphasised, windowed frame ---------------
-    double R[kMaxOrder + 1] = {};
-    for (int lag = 0; lag <= order; ++lag)
+    // Formant shift: a spectrum S(w/beta) has autocorrelation R'(t) = R(beta*t),
+    // so we sample R at fractional lags (cubic interpolation) before Levinson-Durbin.
+    const float beta = std::exp2 (formantSt / 12.0f);
+    const int needLag = juce::jmin (kMaxLag, N - 2, (int) std::ceil ((float) order * beta) + 2);
+
+    double Rf[kMaxLag + 1] = {};
+    for (int lag = 0; lag <= needLag; ++lag)
     {
         double s = 0.0;
         for (int i = lag; i < N; ++i)
             s += (double) xw[(size_t) i] * (double) xw[(size_t) (i - lag)];
-        R[lag] = s * lagWin[lag];
+        Rf[lag] = s;
     }
-    R[0] = R[0] * (1.0 + wn) + 1e-9;
 
-    if (R[0] < 1e-8)
+    if (Rf[0] < 1e-8)
     {
         std::fill (std::begin (kTgt), std::end (kTgt), 0.f);
         gainTgt = 0.f;
-        gateTgt = 0.f;
         return;
     }
+
+    auto at = [&] (int k) { k = std::abs (k); return k <= needLag ? Rf[k] : 0.0; };
+
+    double R[kMaxOrder + 1] = {};
+    R[0] = Rf[0];
+    for (int i = 1; i <= order; ++i)
+    {
+        const double pos = (double) beta * i;
+        const int i0 = (int) std::floor (pos);
+        const double t = pos - i0;
+        const double p0 = at (i0 - 1), p1 = at (i0), p2 = at (i0 + 1), p3 = at (i0 + 2);
+        R[i] = (p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3
+                                               + t * (3.0 * (p1 - p2) + p3 - p0)))) * lagWin[i];
+    }
+    R[0] = R[0] * (1.0 + wn) + 1e-9;
 
     // --- Levinson-Durbin ------------------------------------------------------
     double a[kMaxOrder + 1] = { 1.0 }, tmp[kMaxOrder + 1] = {}, kk[kMaxOrder + 1] = {};
@@ -407,141 +323,25 @@ void TalkerAudioProcessor::analyse()
         E *= (1.0 - k * k);
     }
 
-    // --- formant shift: all-pass warping of the spectral envelope ---------------
-    // A'(u) = sum_i a_i (u+lam)^i (1+lam u)^(p-i); the exact warped synthesis
-    // filter is (1+lam u)^p / A'(u), so the FIR in step() undoes the tilt.
-    if (std::abs (formShift) > 0.001f)
-    {
-        const double lam = 0.20 * (double) formShift;
-        double pw[kMaxOrder + 1] = {};
-        pw[0] = 1.0;
-        for (int m = 1; m <= order; ++m) pw[m] = pw[m - 1] * lam;
-
-        double aw[kMaxOrder + 1] = {};
-        for (int i = 0; i <= order; ++i)
-        {
-            const double ai = a[i];
-            for (int m = 0; m <= i; ++m)
-            {
-                const double c1 = pascal[i][m] * pw[i - m];
-                for (int n = 0; n <= order - i; ++n)
-                    aw[m + n] += ai * c1 * pascal[order - i][n] * pw[n];
-            }
-        }
-
-        const double a0 = aw[0];
-        if (a0 > 1e-12)
-        {
-            double aa[kMaxOrder + 1] = {};
-            for (int m = 0; m <= order; ++m) aa[m] = aw[m] / a0;
-
-            // step-down: polynomial -> reflection coefficients (temp copy: an
-            // in-place update would corrupt aa[i-j] for j > i-j)
-            for (int i = order; i >= 1; --i)
-            {
-                const double ki = juce::jlimit (-0.995, 0.995, aa[i]);
-                const double inv = 1.0 / juce::jmax (1.0 - ki * ki, 1e-6);
-                double bb[kMaxOrder + 1] = {};
-                for (int j = 1; j < i; ++j)
-                    bb[j] = (aa[j] - ki * aa[i - j]) * inv;
-                for (int j = 1; j < i; ++j)
-                    aa[j] = bb[j];
-                kk[i] = ki;
-            }
-        }
-    }
-
     for (int i = 1; i <= kMaxOrder; ++i)
         kTgt[i] = (i <= order) ? (float) kk[i] : 0.f;
 
-    // residual power per sample = excitation gain^2 (gate applied in step())
-    gainTgt = std::sqrt ((float) juce::jmax (E, 0.0) / winEnergy);
+    // residual power per sample = excitation gain^2
+    gainTgt = gate * std::sqrt ((float) juce::jmax (E, 0.0) / winEnergy);
 }
 
 //==============================================================================
-// Pitch detection: normalised autocorrelation (NCCF) over a ~32 ms window.
-// Returns the confidence (0..1, 1 = strongly periodic) and stores the
-// smoothed pitch in Hz for the GUI.
+// One sample at the internal rate
 //==============================================================================
-float TalkerAudioProcessor::detectPitch()
+float TalkerAudioProcessor::step (float voice, float carrier)
 {
-    const int N = pWinLen;
-    const int total = N + pMaxLag;
-    const int ringSize = (int) pRing.size();
-
-    // most recent `total` samples, oldest first, with short edge fades
-    for (int i = 0; i < total; ++i)
-    {
-        const int idx = (pWpos - total + i + ringSize) % ringSize;
-        float x = pRing[(size_t) idx];
-        if (i < 64)          x *= pFade[(size_t) i];
-        if (i >= total - 64) x *= pFade[(size_t) (total - 1 - i)];
-        pBuf[(size_t) i] = x;
-    }
-
-    // cumulative energy for the normalisation
-    pCum[0] = 0.0;
-    for (int i = 0; i < total; ++i)
-        pCum[(size_t) (i + 1)] = pCum[(size_t) i] + (double) pBuf[(size_t) i] * pBuf[(size_t) i];
-
-    float bestR = 0.f;
-    int bestLag = pMinLag;
-    for (int lag = pMinLag; lag <= pMaxLag; ++lag)
-    {
-        const int M = N - lag;
-        double s = 0.0;
-        for (int i = 0; i < M; ++i)
-            s += (double) pBuf[(size_t) i] * pBuf[(size_t) (i + lag)];
-        const double e0 = pCum[(size_t) M];
-        const double e1 = pCum[(size_t) N] - pCum[(size_t) lag];
-        const float r = (float) (s / std::sqrt (e0 * e1 + 1e-12));
-        pAcf[(size_t) lag] = r;
-        if (r > bestR) { bestR = r; bestLag = lag; }
-    }
-
-    // octave-down fix: prefer the shorter period if it is nearly as strong
-    if (bestLag >= 2 * pMinLag && pAcf[(size_t) (bestLag / 2)] >= 0.85f * bestR)
-    {
-        bestLag /= 2;
-        bestR = pAcf[(size_t) bestLag];
-    }
-
-    // parabolic refinement
-    float lagF = (float) bestLag;
-    if (bestLag > pMinLag && bestLag < pMaxLag)
-    {
-        const float ym = pAcf[(size_t) (bestLag - 1)];
-        const float y0 = pAcf[(size_t) bestLag];
-        const float yp = pAcf[(size_t) (bestLag + 1)];
-        const float den = ym - 2.0f * y0 + yp;
-        if (den < -1e-6f)
-            lagF = (float) bestLag + 0.5f * (ym - yp) / den;
-    }
-
-    const float f0 = (float) (intSr / juce::jmax (4.0f, lagF));
-    pitchHzSm += (f0 - pitchHzSm) * 0.1f;
-    pitchHz.store (bestR > 0.4f ? pitchHzSm : 0.f);
-    return bestR;
-}
-
-//==============================================================================
-// One sample at the internal rate. The LPC analysis runs once on the (mono)
-// voice; the synthesis runs twice - once per output channel - each with its
-// own excitation, lattice and output filters.
-//==============================================================================
-void TalkerAudioProcessor::step (float voice, float cL, float cR, float& yL, float& yR)
-{
-    // ---- analysis (mono, shared) ---------------------------------------------
     // pre-emphasis feeds the analysis only
-    const float pre = voice - preEmphCur * voicePrev;
+    const float pre = voice - preEmph * voicePrev;
     voicePrev = voice;
 
     ring[(size_t) wpos]    = pre;
     rawRing[(size_t) wpos] = voice;
     wpos = (wpos + 1) % winLen;
-
-    pRing[(size_t) pWpos] = voice;
-    pWpos = (pWpos + 1) % (int) pRing.size();
 
     if (++hopCount >= hopSize)
     {
@@ -552,164 +352,173 @@ void TalkerAudioProcessor::step (float voice, float cL, float cR, float& yL, flo
     // smooth reflection coefficients (interpolating k keeps the lattice stable)
     for (int i = 1; i <= kMaxOrder; ++i)
         kCur[i] += (kTgt[i] - kCur[i]) * kSm;
-
-    // gate with attack/release, click-free mode transitions
-    gateCur += (gateTgt - gateCur) * (gateTgt > gateCur ? gAtk : gRel);
-    gainCur += (gainTgt * gateCur - gainCur) * gSm;
+    gainCur += (gainTgt - gainCur) * gSm;
     uCur    += (uTgt    - uCur)    * uSm;
 
-    preEmphCur += (preEmphTgt - preEmphCur) * 0.0015f;
-    if (std::abs (peakGainTgt - peakGainCur) > 0.01f)
-    {
-        peakGainCur += (peakGainTgt - peakGainCur) * 0.001f;
-        for (int ci = 0; ci < 2; ++ci)
-            peak[ci].setPeak (intSr, 1100.0, 0.9, peakGainCur);
-    }
-    if (std::abs (shelfGainTgt - shelfGainCur) > 0.01f)
-    {
-        shelfGainCur += (shelfGainTgt - shelfGainCur) * 0.001f;
-        for (int ci = 0; ci < 2; ++ci)
-            shelf[ci].setHighShelf (intSr, 3500.0, 0.7, shelfGainCur);
-    }
+    // carrier -> roughly unit variance (with a floor so silence stays silent)
+    const float c2 = carrier * carrier;
+    envC += (c2 > envC ? envAtk : envCoef) * (c2 - envC);   // fast attack, slow release
+    const float cNorm = carrier / std::sqrt (envC + 1e-4f);
 
-    // vocoder crossfade (click-free mode switching)
-    modeW += ((curMode == Vocoder ? 1.0f : 0.0f) - modeW) * 0.002f;
-    if (modeW > 0.0005f)
-    {
-        // voice bands run once per internal sample (shared envelope)
-        for (int i = 0; i < kNumBands; ++i)
-        {
-            const float vb = vBand[i].lp.process (vBand[i].hp.process (voice));
-            const float av = std::abs (vb);
-            vBand[i].env += (av - vBand[i].env) * (av > vBand[i].env ? bandAtk : bandRel);
-        }
-    }
-
-    // carrier -> roughly unit variance (per channel, floor keeps silence silent)
-    ch[0].envC += envCoef * (cL * cL - ch[0].envC);
-    ch[1].envC += envCoef * (cR * cR - ch[1].envC);
-    const float cNL = cL / std::sqrt (ch[0].envC + 1e-4f);
-    const float cNR = cR / std::sqrt (ch[1].envC + 1e-4f);
-    const float cNM = 0.5f * (cNL + cNR);
-
-    // white noise, unit variance, decorrelated per channel
+    // white noise, unit variance
     rngN ^= rngN << 13;
     rngN ^= rngN >> 17;
     rngN ^= rngN << 5;
-    const float nzL = (float) (int32_t) rngN * (1.7320508f / 2147483648.0f);
-    rngN ^= rngN << 13;
-    rngN ^= rngN >> 17;
-    rngN ^= rngN << 5;
-    const float nzR = (float) (int32_t) rngN * (1.7320508f / 2147483648.0f);
+    const float nz = (float) (int32_t) rngN * (1.7320508f / 2147483648.0f);
 
-    // voiced: carrier, unvoiced: noise. Width blends the normalised carrier
-    // between the own channel (width = 1) and the mono sum (width = 0).
-    const float excL = ((1.0f - uCur) * (widthAmt * cNL + (1.0f - widthAmt) * cNM)
-                        + uCur * noiseGain * nzL) * gainCur;
-    const float excR = ((1.0f - uCur) * (widthAmt * cNR + (1.0f - widthAmt) * cNM)
-                        + uCur * noiseGain * nzR) * gainCur;
+    // voiced: carrier, unvoiced: noise
+    const float exc = ((1.0f - uCur) * cNorm + uCur * noiseGain * nz) * gainCur;
 
-    // ---- synthesis per channel -----------------------------------------------
-    for (int ci = 0; ci < 2; ++ci)
+    // all-pole lattice synthesis filter 1/A(z)
+    float f = exc;
+    for (int i = kMaxOrder; i >= 1; --i)
     {
-        Synth& S = ch[ci];
-        float f = (ci == 0) ? excL : excR;
-
-        // formant-shift pre-filter: (1 + lam z^-1)^order  (undoes the warping tilt)
-        if (std::abs (formShift) > 0.001f)
-        {
-            S.fwLam += (0.20f * formShift - S.fwLam) * 0.002f;
-            for (int i = 0; i < order; ++i)
-            {
-                const float y = f + S.fwLam * S.fwState[i];
-                S.fwState[i] = f;
-                f = y;
-            }
-        }
-
-        // all-pole lattice synthesis filter 1/A(z)
-        for (int i = kMaxOrder; i >= 1; --i)
-        {
-            f -= kCur[i] * S.bState[i - 1];
-            S.bState[i] = S.bState[i - 1] + kCur[i] * f;
-        }
-        S.bState[0] = f;
-
-        if (! std::isfinite (f))
-        {
-            std::fill (std::begin (S.bState), std::end (S.bState), 0.f);
-            f = 0.f;
-        }
-
-        // de-emphasis
-        float y = f + preEmphCur * S.deemPrev;
-        S.deemPrev = y;
-
-        // vocoder mode: carrier bands of this channel, envelope from the shared voice
-        if (modeW > 0.0005f)
-        {
-            float yv = 0.f;
-            for (int i = 0; i < kNumBands; ++i)
-            {
-                const float cb = S.cBand[i].lp.process (S.cBand[i].hp.process (ci == 0 ? cL : cR));
-                yv += cb * vBand[i].env;
-            }
-            y = modeW * yv + (1.0f - modeW) * y;
-        }
-
-        // mode colouring
-        y = peak[ci].process (y);
-        y = shelf[ci].process (y);
-
-        // output saturation
-        if (driveAmt > 0.001f)
-        {
-            const float g = 1.0f + 8.0f * driveAmt;
-            y = std::tanh (y * g) / std::sqrt (g);
-        }
-
-        // 16-bit converter with TPDF dither
-        if (hardware)
-        {
-            constexpr float q = 1.0f / 32768.0f;
-            const float d = (rand01() - rand01()) * q;
-            y = std::round ((y + d) / q) * q;
-        }
-
-        if (ci == 0) yL = y; else yR = y;
+        f -= kCur[i] * bState[i - 1];
+        bState[i] = bState[i - 1] + kCur[i] * f;
     }
+    bState[0] = f;
+
+    if (! std::isfinite (f))
+    {
+        std::fill (std::begin (bState), std::end (bState), 0.f);
+        f = 0.f;
+    }
+
+    // de-emphasis
+    float y = f + preEmph * deemPrev;
+    deemPrev = y;
+
+    // mode colouring
+    y = peak.process (y);
+    y = shelf.process (y);
+
+    // output saturation
+    if (driveAmt > 0.001f)
+    {
+        const float g = 1.0f + 8.0f * driveAmt;
+        y = std::tanh (y * g) / std::sqrt (g);
+    }
+
+    // 16-bit converter with TPDF dither
+    if (hardware)
+    {
+        constexpr float q = 1.0f / 32768.0f;
+        const float d = (rand01() - rand01()) * q;
+        y = std::round ((y + d) / q) * q;
+    }
+
+    return y;
 }
 
 //==============================================================================
-void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+//==============================================================================
+// Internal carrier: mono, last-note priority, two PolyBLEP saws (detunable)
+//==============================================================================
+void TalkerAudioProcessor::handleMidi (const juce::MidiMessage& m)
+{
+    auto removeNote = [this] (int n)
+    {
+        int j = 0;
+        for (int i = 0; i < noteCount; ++i)
+            if (noteStack[i] != n) noteStack[j++] = noteStack[i];
+        noteCount = j;
+    };
+
+    if (m.isNoteOn())
+    {
+        const int n = m.getNoteNumber();
+        removeNote (n);
+        if (noteCount == 16)
+        {
+            for (int i = 0; i < 15; ++i) noteStack[i] = noteStack[i + 1];
+            noteCount = 15;
+        }
+        const bool wasSilent = (noteCount == 0);
+        noteStack[noteCount++] = n;
+        noteTgt = (float) n;
+        if (wasSilent && sawEnv < 0.01f) noteCur = noteTgt;   // no glide out of silence
+    }
+    else if (m.isNoteOff())
+    {
+        removeNote (m.getNoteNumber());
+        if (noteCount > 0) noteTgt = (float) noteStack[noteCount - 1];
+    }
+    else if (m.isAllNotesOff() || m.isAllSoundOff())
+    {
+        noteCount = 0;
+    }
+    else if (m.isPitchWheel())
+    {
+        bendSemis = (float) (m.getPitchWheelValue() - 8192) / 8192.0f * 2.0f;   // +-2 semitones
+    }
+}
+
+float TalkerAudioProcessor::nextSaw (float glideCoef, float atk, float rel) noexcept
+{
+    const float target = noteCount > 0 ? 1.f : 0.f;
+    sawEnv += (target - sawEnv) * (target > sawEnv ? atk : rel);
+
+    if (noteCount == 0 && sawEnv < 1e-5f)
+    {
+        sawEnv = 0.f;
+        return 0.f;
+    }
+
+    noteCur += (noteTgt - noteCur) * glideCoef;
+
+    const double semis = (double) noteCur + (double) bendSemis;
+    const double f1 = 440.0 * std::exp2 ((semis - 69.0) / 12.0);
+    const double f2 = f1 * std::exp2 ((double) detuneCt / 1200.0);
+    const double dt1 = juce::jmin (0.45, f1 / hostSr);
+    const double dt2 = juce::jmin (0.45, f2 / hostSr);
+
+    oscPhase1 += dt1; if (oscPhase1 >= 1.0) oscPhase1 -= 1.0;
+    oscPhase2 += dt2; if (oscPhase2 >= 1.0) oscPhase2 -= 1.0;
+
+    const double s1 = 2.0 * oscPhase1 - 1.0 - polyBlep (oscPhase1, dt1);
+    const double s2 = 2.0 * oscPhase2 - 1.0 - polyBlep (oscPhase2, dt2);
+
+    return (float) (0.25 * (s1 + s2)) * sawEnv;
+}
+
+juce::AudioProcessorEditor* TalkerAudioProcessor::createEditor()
+{
+    return new TalkerEditor (*this);
+}
+
+//==============================================================================
+void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+
+    const int numSamples = buffer.getNumSamples();
+
+    // notes played on the editor keyboard join the incoming MIDI
+    keyboardState.processNextMidiBuffer (midi, 0, numSamples, true);
 
     // refresh parameters
     const int mode = (int) pMode->load();
     if (mode != lastMode) applyMode (mode);
-    curMode = mode;
 
     order     = juce::jlimit (6, kMaxOrder, (int) pOrder->load());
-    formShift = pForm->load();
     sens      = pVuv->load();
     noiseGain = pNoise->load();
     gateDb    = pGate->load();
     driveAmt  = pDrive->load();
-    sibAmt    = pSib->load();
-    dryAmt    = pDry->load();
-    widthAmt  = pWidth->load();
     hardware  = pHw->load() > 0.5f;
+    formantSt = pFormant->load();
+    useSaw    = pSaw->load() > 0.5f;
+    glideMs   = pGlide->load();
+    detuneCt  = pDetune->load();
     outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
 
-    const int numSamples = buffer.getNumSamples();
-    const int numSamples = buffer.getNumSamples();
-    float vSum = 0.f, cSum = 0.f;
-    float vSum = 0.f;
+    const float glideCoef = glideMs < 1.f ? 1.f : (float) (1.0 - std::exp (-1.0 / ((double) glideMs * 0.001 * hostSr)));
+    const float sawAtk = (float) (1.0 - std::exp (-1.0 / (0.003 * hostSr)));
+    const float sawRel = (float) (1.0 - std::exp (-1.0 / (0.040 * hostSr)));
 
     // inputs
     auto carrierBus = getBusBuffer (buffer, true, 0);
-    const float* cL = carrierBus.getReadPointer (0);
+    const float* cL = carrierBus.getNumChannels() > 0 ? carrierBus.getReadPointer (0) : nullptr;
     const float* cR = carrierBus.getNumChannels() > 1 ? carrierBus.getReadPointer (1) : cL;
 
     const float* vL = nullptr;
@@ -717,107 +526,55 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     if (auto* vb = getBus (true, 1); vb != nullptr && vb->isEnabled())
     {
         auto voiceBus = getBusBuffer (buffer, true, 1);
-        vL = voiceBus.getReadPointer (0);
-        vR = voiceBus.getNumChannels() > 1 ? voiceBus.getReadPointer (1) : vL;
+        if (voiceBus.getNumChannels() > 0)
+        {
+            vL = voiceBus.getReadPointer (0);
+            vR = voiceBus.getNumChannels() > 1 ? voiceBus.getReadPointer (1) : vL;
+        }
     }
 
     // outputs (in-place: every input sample is read before the output sample is written)
     auto outBus = getBusBuffer (buffer, false, 0);
     const int numOut = outBus.getNumChannels();
+    if (numOut == 0) return;
+
+    auto midiIt = midi.begin();
 
     for (int s = 0; s < numSamples; ++s)
     {
-        const float c0 = cL[s];
-        const float c1 = cR[s];
-        const float v  = vL != nullptr ? 0.5f * (vL[s] + vR[s]) : 0.f;
-        vSum += v * v;
-        cSum += c0 * c0 + c1 * c1;
-        const float v  = vL != nullptr ? 0.5f * (vL[s] + vR[s]) : 0.f;
-        vSum += v * v;
-
-        const float vf = lpV[1].process (lpV[0].process (v));
-
-        // per-channel carrier anti-alias (around the internal Nyquist)
-        const float cfL = ch[0].lpC[1].process (ch[0].lpC[0].process (c0));
-        const float cfR = ch[1].lpC[1].process (ch[1].lpC[0].process (c1));
-
-        // sibilance recovery: fast HF envelope of the voice gates a parallel
-        // HF band of the carrier (delayed by the engine latency to stay aligned)
-        const float xV = sibVbp.process (v);
-        const float axV = std::abs (xV);
-        sibEnv += (axV - sibEnv) * (axV > sibEnv ? sibAtk : sibRel);
-        sibRms += (xV * xV - sibRms) * sibSlow;
-        const float sib = juce::jlimit (0.0f, 1.0f, sibAmt * sibEnv / std::sqrt (sibRms + 1e-8f));
-
-        float xCdL = 0.f, xCdR = 0.f;
-        for (int ci = 0; ci < 2; ++ci)
+        while (midiIt != midi.end() && (*midiIt).samplePosition <= s)
         {
-            Synth& S = ch[ci];
-            const float xC = S.sibCbp.process (ci == 0 ? c0 : c1);
-            S.sibDelay[(size_t) S.sibDpos] = xC;
-            const float xCd = S.sibDelay[(size_t) ((S.sibDpos - sibDlen + 64) & 63)];
-            S.sibDpos = (S.sibDpos + 1) & 63;
-            if (ci == 0) xCdL = xCd; else xCdR = xCd;
+            handleMidi ((*midiIt).getMessage());
+            ++midiIt;
         }
+
+        float c = 0.f;
+        if (useSaw)            c = nextSaw (glideCoef, sawAtk, sawRel);
+        else if (cL != nullptr) c = 0.5f * (cL[s] + cR[s]);
+
+        const float v = vL != nullptr ? 0.5f * (vL[s] + vR[s]) : 0.f;
+
+        const float cf = lpC[1].process (lpC[0].process (c));
+        const float vf = lpV[1].process (lpV[0].process (v));
 
         if (++phase >= decim)
         {
             phase = 0;
-            float y0 = 0.f, y1 = 0.f;
-            step (vf, cfL, cfR, y0, y1);
-            for (int ci = 0; ci < 2; ++ci)
-            {
-                float* h = ch[ci].outHist;
-                h[3] = h[2]; h[2] = h[1]; h[1] = h[0];
-                h[0] = (ci == 0) ? y0 : y1;
-            }
+            prevOut = curOut;
+            curOut = step (vf, cf);
         }
 
-        // Catmull-Rom (cubic) interpolation back to the host rate + image filter
-        const float t = (float) phase / (float) decim;
-        const float g = outGain.getNextValue();
-        float yOut[2];
-        for (int ci = 0; ci < 2; ++ci)
-        {
-            const float* h = ch[ci].outHist;
-            const float p0 = h[2], p1 = h[1], p2 = h[0], p3 = h[3];
-            float y = 0.5f * ((2.0f * p1)
-                    + t * ((p2 - p0)
-                        + t * ((2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3)
-                            + t * ((3.0f * (p1 - p2)) + (p3 - p0)))));
-            y = ch[ci].lpO[2].process (ch[ci].lpO[1].process (ch[ci].lpO[0].process (y)));
-            y += sib * (ci == 0 ? xCdL : xCdR);   // parallel sibilance path (above the anti-image filter)
-            y = dryAmt * (ci == 0 ? c0 : c1) + (1.0f - dryAmt) * y;   // dry blend (raw carrier)
-            y *= g;
-            yOut[ci] = y;
-        }
+        // linear interpolation back to the host rate + image filter
+        float y = prevOut + (curOut - prevOut) * ((float) phase / (float) decim);
+        y = lpO[1].process (lpO[0].process (y));
+        y *= outGain.getNextValue();
 
-        const float o0 = numOut > 1 ? yOut[0] : 0.5f * (yOut[0] + yOut[1]);
-        outBus.getWritePointer (0)[s] = o0;
-    // voice level meter for the GUI
-    vRms += (std::sqrt (vSum / (float) juce::jmax (1, numSamples)) - vRms) * vRmsCoef;
-    voiceLevel.store (20.0f * std::log10 (juce::jmax (vRms, 1e-6f)));
-
-    // carrier level meter for the GUI
-    cRms += (std::sqrt (cSum / (float) juce::jmax (1, 2 * numSamples)) - cRms) * vRmsCoef;
-    carrierLevel.store (20.0f * std::log10 (juce::jmax (cRms, 1e-6f)));
-
-    // band envelopes for the GUI spectrum (both channels read the same atomics)
-    for (int i = 0; i < kNumBands; ++i)
-    {
-        bandEnv[i].store (juce::jlimit (0.0f, 4.0f, vBand[i].env));
-        cBandEnv[i].store (juce::jlimit (0.0f, 4.0f, ch[0].cBand[i].env));
-    }
-        if (numOut > 1)
-            outBus.getWritePointer (1)[s] = yOut[1];
+        for (int ch = 0; ch < numOut; ++ch)
+            outBus.getWritePointer (ch)[s] = y;
     }
 
-    // voice level meter for the GUI
-    vRms += (std::sqrt (vSum / (float) juce::jmax (1, numSamples)) - vRms) * vRmsCoef;
-    voiceLevel.store (20.0f * std::log10 (juce::jmax (vRms, 1e-6f)));
-
-    for (int chn = getTotalNumOutputChannels(); chn < buffer.getNumChannels(); ++chn)
-        buffer.clear (chn, 0, numSamples);
+    for (int ch = getTotalNumOutputChannels(); ch < buffer.getNumChannels(); ++ch)
+        buffer.clear (ch, 0, numSamples);
 }
 
 //==============================================================================
@@ -832,12 +589,6 @@ void TalkerAudioProcessor::setStateInformation (const void* data, int sizeInByte
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
-}
-
-//==============================================================================
-juce::AudioProcessorEditor* TalkerAudioProcessor::createEditor()
-{
-    return new TalkerAudioProcessorEditor (*this);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

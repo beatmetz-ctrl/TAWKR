@@ -1,64 +1,64 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <array>
+#include <memory>
 
 //==============================================================================
-// TLKR editor: dark hardware look, 16-band spectrum, pitch display, meters.
+// 70s studio-gear look: walnut side cheeks, dark faceplate, brushed metal knobs,
+// amber lamps.
 //==============================================================================
-class TalkerAudioProcessorEditor : public juce::AudioProcessorEditor,
-                                   private juce::Timer
+class RetroLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
-    explicit TalkerAudioProcessorEditor (TalkerAudioProcessor&);
-    ~TalkerAudioProcessorEditor() override;
+    RetroLookAndFeel();
+
+    void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height,
+                           float sliderPos, float rotaryStartAngle, float rotaryEndAngle,
+                           juce::Slider&) override;
+
+    void drawToggleButton (juce::Graphics&, juce::ToggleButton&,
+                           bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
+};
+
+//==============================================================================
+class TalkerEditor : public juce::AudioProcessorEditor,
+                     private juce::Timer
+{
+public:
+    explicit TalkerEditor (TalkerAudioProcessor&);
+    ~TalkerEditor() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
 
 private:
+    void timerCallback() override;
+
     TalkerAudioProcessor& proc;
+    RetroLookAndFeel laf;
 
-    // mode buttons (radio behaviour; syncs the "mode" choice parameter)
-    juce::TextButton modeBtns[3] { "TALKBOX", "NUVO", "VOCODER" };
-    void syncModeButtons (int index);
-    std::unique_ptr<juce::ParameterAttachment> modeAtt;
-
-    // 16-bit hardware toggle
-    juce::ToggleButton hwBtn { "16-BIT" };
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> hwAtt;
-
-    // rotary knobs
     struct Knob
     {
         juce::Slider slider;
         juce::Label label;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att;   // destroyed first
     };
-    Knob knobs[10];
 
-    // spectrum panel (reads the band envelope atomics directly)
-    struct Spectrum : juce::Component
+    struct Switch
     {
-        TalkerAudioProcessor& p;
-        explicit Spectrum (TalkerAudioProcessor& q) : p (q) {}
-        void paint (juce::Graphics& g) override;
+        juce::ToggleButton button;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> att;
     };
-    Spectrum spectrum { proc };
 
-    // meters + pitch read-out
-    struct Meter : juce::Component
-    {
-        const std::atomic<float>& level;
-        juce::Colour col;
-        Meter (const std::atomic<float>& l, juce::Colour c) : level (l), col (c) {}
-        void paint (juce::Graphics& g) override;
-    };
-    Meter voiceMeter { proc.voiceLevel, juce::Colour (0xff22d3ee) };
-    Meter carrierMeter { proc.carrierLevel, juce::Colour (0xfffb923c) };
+    std::array<Knob, 9> knobs;
+    std::array<Switch, 3> switches;
+    juce::MidiKeyboardComponent keyboard;
 
-    juce::Label pitchLabel;
+    juce::Rectangle<int> headerArea;
+    int midY = 0;
+    float lvl = 0.f, voiced = 0.f, unvoiced = 0.f;
 
-    void timerCallback() override;
-
-    JUCE_DECLARE_NON_COPYABLE (TalkerAudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TalkerEditor)
 };
