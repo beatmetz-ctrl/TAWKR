@@ -5,10 +5,11 @@
 #include "TalkerCore.h"
 
 //==============================================================================
-// Talker-style LPC vocoder.
-//   Main input : VOICE (put the plugin on the vocal track)
-//   Carrier    : internal 6-voice saw synth (MIDI / on-screen keys) or the
-//                optional sidechain input (any synth/guitar audio)
+// DigiTech Talker clone.
+//   Main input  : VOICE (mic / vocal track)
+//   Source      : internal synth (keys) or the optional sidechain input
+//   Programs    : Nu Vo, Wha Nu, Tazmania, Talk Box, Alien, Auto Talk
+//   Controls    : Voice, Source, Out level knobs; A = program cycle, B = bypass
 //==============================================================================
 class TalkerAudioProcessor : public juce::AudioProcessor
 {
@@ -30,10 +31,19 @@ public:
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0.3; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    int getNumPrograms() override { return 6; }
+    int getCurrentProgram() override { return (int) pProgram->load(); }
+    void setCurrentProgram (int index) override
+    {
+        if (auto* p = apvts.getParameter ("program"))
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) index));
+    }
+    const juce::String getProgramName (int index) override
+    {
+        static const char* names[6] = { "Nu Vo", "Wha Nu", "Tazmania",
+                                        "Talk Box", "Alien", "Auto Talk" };
+        return names[index % 6];
+    }
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -51,8 +61,8 @@ private:
     talker::PolySaw saw;
     juce::SmoothedValue<float> outGain;
 
-    std::atomic<float> *pMode = nullptr, *pSynth = nullptr, *pCons = nullptr,
-                       *pFormant = nullptr, *pDrive = nullptr, *pOut = nullptr;
+    std::atomic<float> *pProgram = nullptr, *pVoice = nullptr, *pSource = nullptr,
+                       *pSynth = nullptr, *pBypass = nullptr, *pOut = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TalkerAudioProcessor)
 };

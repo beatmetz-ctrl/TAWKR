@@ -2,6 +2,23 @@
 #include "PluginEditor.h"
 #include <cmath>
 
+namespace
+{
+    // Talker program -> internal engine mapping. Nu Vo + Talk Box are the
+    // fidelity-critical engines; the others are honest v1s to be tuned
+    // against the reference video.
+    struct ProgSpec { int mode; float cons, formant, drive; };
+    constexpr ProgSpec kPrograms[6] =
+    {
+        { 2, 0.85f, 12.f, 0.0f },   // Nu Vo     (15-band bank; +12 st: factory x2 shift)
+        { 3, 0.70f,  0.f, 0.0f },   // Wha Nu    (voice-controlled wah, v1)
+        { 2, 1.00f, -5.f, 0.9f },   // Tazmania  (v1: distorted, down-shifted bank)
+        { 0, 0.60f,  0.f, 0.2f },   // Talk Box  (LPC)
+        { 0, 1.00f,  7.f, 0.5f },   // Alien     (v1: LPC, formant up, noisy)
+        { 2, 0.70f,  3.f, 0.2f },   // Auto Talk (v1)
+    };
+}
+
 TalkerAudioProcessor::TalkerAudioProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput  ("Voice",   juce::AudioChannelSet::stereo(), true)
@@ -9,11 +26,11 @@ TalkerAudioProcessor::TalkerAudioProcessor()
                           .withOutput ("Output",  juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
-    pMode    = apvts.getRawParameterValue ("mode");
+    pProgram = apvts.getRawParameterValue ("program");
+    pVoice   = apvts.getRawParameterValue ("voice");
+    pSource  = apvts.getRawParameterValue ("source");
     pSynth   = apvts.getRawParameterValue ("synth");
-    pCons    = apvts.getRawParameterValue ("cons");
-    pFormant = apvts.getRawParameterValue ("formant");
-    pDrive   = apvts.getRawParameterValue ("drive");
+    pBypass  = apvts.getRawParameterValue ("bypass");
     pOut     = apvts.getRawParameterValue ("out");
 }
 
@@ -23,17 +40,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
     using Attr = juce::AudioParameterFloatAttributes;
     juce::AudioProcessorValueTreeState::ParameterLayout l;
 
-    l.add (std::make_unique<juce::AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode",
-                                                         juce::StringArray { "TalkBox", "NuVo", "Vocoder" }, 0));
-    l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "synth", 1 }, "Internal Synth", true));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "cons", 1 }, "Consonants",
-               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.6f));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "formant", 1 }, "Formant",
-               juce::NormalisableRange<float> (-7.f, 7.f, 0.1f), 0.f, Attr().withLabel (" st")));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "drive", 1 }, "Drive",
-               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.2f));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "out", 1 }, "Volume",
+    l.add (std::make_unique<juce::AudioParameterChoice> (ParameterID { "program", 1 }, "Program",
+             juce::StringArray { "Nu Vo", "Wha Nu", "Tazmania", "Talk Box", "Alien", "Auto Talk" }, 0));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "voice", 1 }, "Voice",
+               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.7f));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "source", 1 }, "Source",
+               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.7f));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "out", 1 }, "Output",
                juce::NormalisableRange<float> (-24.f, 12.f, 0.1f), 0.f, Attr().withLabel (" dB")));
+    l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "synth", 1 }, "Internal Synth", true));
+    l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "bypass", 1 }, "Bypass", false));
     return l;
 }
 
@@ -72,8 +88,12 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     keyboardState.processNextMidiBuffer (midi, 0, numSamples, true);
 
-    core.setParams ((int) pMode->load(), pCons->load(), pFormant->load(), pDrive->load());
+    const auto& pk = kPrograms[(int) pProgram->load() % 6];
+    core.setParams (pk.mode, pk.cons, pk.formant, pk.drive);
     const bool useSynth = pSynth->load() > 0.5f;
+    const bool bypassed = pBypass->load() > 0.5f;
+    const float vGain = 2.f * pVoice->load();
+    const float sGain = 2.f * pSource->load();
     outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
 
     // voice = main input
@@ -110,15 +130,16 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             ++midiIt;
         }
 
-        const float v = vL != nullptr ? 0.5f * (vL[s] + vR[s]) : 0.f;
+        const float v = vGain * (vL != nullptr ? 0.5f * (vL[s] + vR[s]) : 0.f);
 
         float c0 = 0.f, c1 = 0.f;
-        if (useSynth)           saw.next (c0, c1);
-        else if (cL != nullptr) { c0 = cL[s]; c1 = cR[s]; }
+        if (useSynth)           { saw.next (c0, c1); c0 *= sGain; c1 *= sGain; }
+        else if (cL != nullptr) { c0 = cL[s] * sGain; c1 = cR[s] * sGain; }
         cPeak = juce::jmax (cPeak, std::abs (c0), std::abs (c1));
 
         float y0 = 0.f, y1 = 0.f;
         core.process (v, c0, c1, y0, y1);
+        if (bypassed) { y0 = v; y1 = v; }   // pedal bypass: dry voice through
 
         const float g = outGain.getNextValue();
         if (numOut > 1)

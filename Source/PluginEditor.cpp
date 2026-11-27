@@ -134,8 +134,7 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     setLookAndFeel (&laf);
 
     struct Def { const char* id; const char* name; };
-    static const Def defs[] = { { "cons", "CONSONANTS" }, { "formant", "FORMANT" },
-                                { "drive", "DRIVE" },     { "out", "VOLUME" } };
+    static const Def defs[] = { { "voice", "VOICE" }, { "source", "SOURCE" }, { "out", "OUT" } };
 
     for (size_t i = 0; i < knobs.size(); ++i)
     {
@@ -157,22 +156,28 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
         k.att = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, defs[i].id, k.slider);
     }
 
-    // mode switch: 3-position cycle (TalkBox -> NuVo -> Vocoder)
+    // A: program cycle (Nu Vo -> Wha Nu -> Tazmania -> Talk Box -> Alien -> Auto Talk)
     addAndMakeVisible (switches[0].button);
     switches[0].button.onClick = [this]
     {
-        const int cur = (int) proc.apvts.getRawParameterValue ("mode")->load();
-        if (auto* p = proc.apvts.getParameter ("mode"))
+        const int cur = (int) proc.apvts.getRawParameterValue ("program")->load();
+        if (auto* p = proc.apvts.getParameter ("program"))
         {
             p->beginChangeGesture();
-            p->setValueNotifyingHost ((float) ((cur + 1) % 3) / 2.0f);
+            p->setValueNotifyingHost ((float) ((cur + 1) % 6) / 5.0f);
             p->endChangeGesture();
         }
     };
 
+    // B: bypass
     addAndMakeVisible (switches[1].button);
     switches[1].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
-        proc.apvts, "synth", switches[1].button);
+        proc.apvts, "bypass", switches[1].button);
+
+    // source: internal synth or sidechain input
+    addAndMakeVisible (switches[2].button);
+    switches[2].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        proc.apvts, "synth", switches[2].button);
 
     keyboard.setWantsKeyboardFocus (false);
     keyboard.setLowestVisibleKey (36);
@@ -207,11 +212,13 @@ void TalkerEditor::timerCallback()
     smooth (unvoiced, proc.meterUnvoiced.load());
     smooth (carr,     proc.meterCarrier.load());
 
-    const int m = (int) proc.apvts.getRawParameterValue ("mode")->load();
-    switches[0].button.setButtonText (m == 0 ? "TALKBOX  (WARM)" : m == 1 ? "NUVO  (BRIGHT)" : "VOCODER  (BANDS)");
+    static const char* progNames[6] = { "NU VO", "WHA NU", "TAZMANIA", "TALK BOX", "ALIEN", "AUTO TALK" };
+    const int m = (int) proc.apvts.getRawParameterValue ("program")->load();
+    switches[0].button.setButtonText (juce::String ("A: ") + progNames[m]);
     switches[0].button.setToggleState (true, juce::dontSendNotification);
 
-    switches[1].button.setButtonText (switches[1].button.getToggleState() ? "SYNTH  (MIDI)" : "SIDECHAIN IN");
+    switches[1].button.setButtonText (switches[1].button.getToggleState() ? "BYPASS" : "B: ACTIVE");
+    switches[2].button.setButtonText (switches[2].button.getToggleState() ? "SOURCE: SYNTH" : "SOURCE: INPUT");
 
     repaint (headerArea);
 }
@@ -233,7 +240,7 @@ void TalkerEditor::resized()
     auto switchRow = grid.removeFromBottom ((int) (56.f * s));
     groove1 = switchRow.getY() - (int) (2.f * s);
 
-    const int colW = grid.getWidth() / 4;
+    const int colW = grid.getWidth() / 3;
     for (size_t i = 0; i < knobs.size(); ++i)
     {
         auto c = Rectangle<int> (grid.getX() + (int) i * colW, grid.getY(), colW, grid.getHeight())
@@ -246,9 +253,10 @@ void TalkerEditor::resized()
     }
 
     switchRow = switchRow.reduced ((int) (4.f * s), (int) (8.f * s));
-    const int hw = switchRow.getWidth() / 2;
+    const int hw = switchRow.getWidth() / 3;
     switches[0].button.setBounds (switchRow.removeFromLeft (hw).reduced ((int) (6.f * s), 0));
-    switches[1].button.setBounds (switchRow.reduced ((int) (6.f * s), 0));
+    switches[1].button.setBounds (switchRow.removeFromLeft (hw).reduced ((int) (6.f * s), 0));
+    switches[2].button.setBounds (switchRow.reduced ((int) (6.f * s), 0));
 }
 
 void TalkerEditor::paint (Graphics& g)
@@ -293,7 +301,7 @@ void TalkerEditor::paint (Graphics& g)
 
     g.setFont (sansBold (9.5f * s).withExtraKerningFactor (0.25f));
     g.setColour (amber.withAlpha (0.9f));
-    g.drawText ("LPC VOCODER",
+    g.drawText ("DIGITECH TALKER CLONE",
                 Rectangle<float> (h.getX() + 24.f * s, h.getY() + 54.f * s, 260.f * s, 14.f * s),
                 juce::Justification::centredLeft, false);
 
@@ -324,8 +332,8 @@ void TalkerEditor::paint (Graphics& g)
 
     // short hint when something is missing
     juce::String hint;
-    if (lvl < 0.04f)        hint = "NO VOICE SIGNAL - PUT THIS ON THE VOCAL TRACK";
-    else if (carr < 0.04f)  hint = switches[1].button.getToggleState() ? "PLAY A KEY" : "NO SIDECHAIN CARRIER";
+    if (lvl < 0.04f)        hint = "NO VOICE SIGNAL - PUT THIS ON THE VOICE/MIC TRACK";
+    else if (carr < 0.04f)  hint = switches[2].button.getToggleState() ? "PLAY A KEY" : "NO SOURCE SIGNAL";
     if (hint.isNotEmpty())
     {
         g.setFont (sansBold (8.5f * s).withExtraKerningFactor (0.12f));

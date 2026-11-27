@@ -48,8 +48,8 @@ private:
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> att;
     };
 
-    std::array<Knob, 4> knobs;       // consonants, formant, drive, volume
-    std::array<Switch, 2> switches;  // mode (TalkBox/NuVo), carrier (synth/sidechain)
+    std::array<Knob, 3> knobs;       // voice, source, out
+    std::array<Switch, 3> switches;  // [0] program cycle (A), [1] bypass (B), [2] synth source
     juce::MidiKeyboardComponent keyboard;
 
     juce::Rectangle<int> headerArea;

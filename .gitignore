@@ -39,3 +39,5 @@ _zip*/
 test/*.exe
 test/*_out.txt
 test/*.obj
+_ref/
+_tools/

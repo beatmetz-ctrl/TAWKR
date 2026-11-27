@@ -101,6 +101,9 @@ public:
         hfEnv = prevV = prevCL = prevCR = vz0 = vz1 = cz0L = cz1L = cz0R = cz1R = 0.f;
         kval = ooL = ooR = 0.f;
         ht = hh = 0.f;
+        cGate = 0.f;
+        cAtk = coefFor (0.002, sampleRate);
+        cRel = coefFor (0.080, sampleRate);
         lastFormant = 1e9f;
         setFormant (0.f);
     }
@@ -184,7 +187,14 @@ public:
         }
         oL += gain * ooL;
         oR += gain * ooR;
-        yL = oL; yR = oR;
+
+        // Talker behaviour: with no source signal the output is silent
+        // (this also stops the "hi thru" voice-HF leak on an empty carrier)
+        const float ca = std::max (std::fabs (cL), std::fabs (cR));
+        cGate += (ca - cGate) * (ca > cGate ? cAtk : cRel);
+        const float cg = ramp (cGate, 0.002f, 0.020f);
+
+        yL = oL * cg; yR = oR * cg;
     }
 
 private:
@@ -209,8 +219,59 @@ private:
     float prevV = 0.f, prevCL = 0.f, prevCR = 0.f;
     float vz0 = 0.f, vz1 = 0.f, cz0L = 0.f, cz1L = 0.f, cz0R = 0.f, cz1R = 0.f;
     float kval = 0.f, ooL = 0.f, ooR = 0.f, ht = 0.f, hh = 0.f;
+    float cGate = 0.f, cAtk = 0.01f, cRel = 0.001f;
     double sr = 44100.0;
     float lastFormant = 1e9f;
+};
+
+//==============================================================================
+// Wha Nu (v1): the voice envelope sweeps a resonant wah on the source.
+//==============================================================================
+class WhaWah
+{
+public:
+    void prepare (double sampleRate)
+    {
+        sr = sampleRate;
+        envAtk = coefFor (0.001, sampleRate);
+        envRel = coefFor (0.060, sampleRate);
+        swCoef = coefFor (0.010, sampleRate);
+        for (auto& b : bp) b.reset();
+        env = sweep = 0.f;
+        setCenter (250.0);
+        lastF = 250.f;
+    }
+
+    void process (float voice, float cL, float cR, float& yL, float& yR) noexcept
+    {
+        // voice envelope: fast attack, medium release (syllable rate)
+        const float a = std::fabs (voice);
+        env += (a - env) * (a > env ? envAtk : envRel);
+
+        // envelope -> sweep position (speech peaks reach the full range)
+        const float t = std::min (1.f, std::max (0.f, env * 6.f));
+        sweep += (t - sweep) * swCoef;
+
+        const float f = 250.f * std::pow (2200.f / 250.f, sweep);
+        if (std::fabs (f - lastF) > 0.5f) { setCenter (f); lastF = f; }
+
+        const float wl = bp[0].process (bp[1].process (cL));
+        const float wr = bp[2].process (bp[3].process (cR));
+        yL = 0.85f * wl + 0.15f * cL;      // wah character with a little body
+        yR = 0.85f * wr + 0.15f * cR;
+    }
+
+private:
+    void setCenter (double f)
+    {
+        bp[0].bandpass (sr, f, 2.2); bp[1].bandpass (sr, f, 2.2);
+        bp[2].bandpass (sr, f, 2.2); bp[3].bandpass (sr, f, 2.2);
+    }
+
+    Biquad bp[4];
+    float env = 0.f, sweep = 0.f, lastF = 250.f;
+    float envAtk = 0.01f, envRel = 0.001f, swCoef = 0.001f;
+    double sr = 44100.0;
 };
 
 //==============================================================================
@@ -295,9 +356,15 @@ public:
 
         voc.prepare (sampleRate);
         voc.setAmounts (sens);
+        wha.prepare (sampleRate);
+
+        cAtk = coefFor (0.002, hostSr);
+        cRel = coefFor (0.060, hostSr);
+        cGateCur = cGateTgt = 0.f;
     }
 
-    // mode 0 = TalkBox, 1 = NuVo, 2 = Vocoder; consonants 0..1, formant in
+    // mode 0 = TalkBox (LPC), 1 = NuVo (LPC), 2 = bank vocoder,
+    // 3 = Wha Nu (voice-controlled wah); consonants 0..1, formant in
     // semitones, drive 0..1
     void setParams (int newMode, float consonants, float formant, float drive)
     {
@@ -329,6 +396,18 @@ public:
     // one host-rate sample in, one stereo sample out
     void process (float voice, float cL, float cR, float& outL, float& outR) noexcept
     {
+        if (mode == 3)   // Wha Nu: voice envelope sweeps a wah on the source
+        {
+            wha.process (voice, cL, cR, outL, outR);
+            // keep the voice meter alive so the editor hint stays correct
+            vPowTgt = voice * voice;
+            vPow += (vPowTgt - vPow) * powCoef;
+            const float dB = 10.0f * std::log10 (vPow + 1e-12f);
+            mLevel = std::min (1.f, std::max (0.f, (dB + 80.f) / 80.f));
+            mVoiced = mUnvoiced = 0.f;
+            return;
+        }
+
         if (mode == 2)   // Vocoder: host-rate filterbank, no decimation
         {
             voc.process (voice, cL, cR, outL, outR);
@@ -530,6 +609,11 @@ private:
         gainCur += (gainTgt * gateCur - gainCur) * gSm;
         uCur    += (uTgt - uCur) * uSm;
 
+        // Talker behaviour: no source signal -> silence (no noise fallback)
+        const float cAbs = std::max (std::fabs (cL), std::fabs (cR));
+        cGateTgt = ramp (cAbs, 0.0015f, 0.020f);
+        cGateCur += (cGateTgt - cGateCur) * (cGateTgt > cGateCur ? cAtk : cRel);
+
         const float cIn[2] = { cL, cR };
         float yc[2];
         for (int ci = 0; ci < 2; ++ci)
@@ -539,7 +623,7 @@ private:
             S.envC += (c2 > S.envC ? envAtk : envCoef) * (c2 - S.envC);
             const float cN = cIn[ci] / std::sqrt (S.envC + 1e-4f);
 
-            float f = ((1.0f - uCur) * cN + uCur * noiseGain * noise()) * gainCur;
+            float f = ((1.0f - uCur) * cN + uCur * noiseGain * noise()) * gainCur * cGateCur;
             for (int i = kMaxOrder; i >= 1; --i)
             {
                 f -= kCur[i] * S.b[i - 1];
@@ -578,6 +662,7 @@ private:
     }
 
     Vocoder voc;
+    WhaWah wha;
     int mode = 0;
 
     double hostSr = 44100.0, intSr = 16000.0;
@@ -600,6 +685,7 @@ private:
     float vPow = 0.f, vPowTgt = 0.f, oPow = 0.f, corrCur = 1.f, powCoef = 0.01f, corrUp = 0.001f, corrDown = 0.01f;
 
     float sens = 0.6f, noiseGain = 1.1f, sibAmt = 0.36f, formantSt = 0.f, driveAmt = 0.2f;
+    float cGateCur = 0.f, cGateTgt = 0.f, cAtk = 0.01f, cRel = 0.001f;
     float mLevel = 0.f, mVoiced = 0.f, mUnvoiced = 0.f;
     uint32_t rng = 22222u;
 };
