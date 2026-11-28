@@ -1,5 +1,5 @@
 // offline A/B renderer: renders one program's engine over a voice WAV file.
-//   abrender in.wav out.wav mode cons form drive lpf [note]
+//   abrender in.wav out.wav mode cons form drive lpf [note [cdrive [csat]]]
 #include "../Source/TalkerCore.h"
 #include <algorithm>
 #include <cmath>
@@ -132,11 +132,14 @@ int main (int argc, char** argv)
     const float drv  = (float) atof (argv[6]);
     const float lpf  = (float) atof (argv[7]);
     const int note = argc > 8 ? atoi (argv[8]) : 57;
+    const float cdrv = argc > 9 ? (float) atof (argv[9]) : 0.f;
+    const float csat = argc > 10 ? (float) atof (argv[10]) : 0.f;
 
     Core core;
     core.prepare (sr);
     core.setParams (mode, cons, form, drv);
     core.setOutLp (lpf);
+    core.setCarrierShape (cdrv, csat);
 
     PolySaw saw;
     saw.prepare (sr);

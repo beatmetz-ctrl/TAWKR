@@ -61,7 +61,8 @@ private:
     juce::SmoothedValue<float> outGain;
 
     std::atomic<float> *pProgram = nullptr, *pVoice = nullptr, *pSource = nullptr,
-                       *pSynth = nullptr, *pBypass = nullptr, *pOut = nullptr;
+                       *pSynth = nullptr, *pBypass = nullptr, *pOut = nullptr,
+                       *pDrive = nullptr, *pSat = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TalkerAudioProcessor)
 };

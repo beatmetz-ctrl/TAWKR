@@ -28,6 +28,8 @@ TalkerAudioProcessor::TalkerAudioProcessor()
     pSynth   = apvts.getRawParameterValue ("synth");
     pBypass  = apvts.getRawParameterValue ("bypass");
     pOut     = apvts.getRawParameterValue ("out");
+    pDrive   = apvts.getRawParameterValue ("drive");
+    pSat     = apvts.getRawParameterValue ("sat");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::createLayout()
@@ -44,6 +46,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
                juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.7f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "out", 1 }, "Output",
                juce::NormalisableRange<float> (-24.f, 12.f, 0.1f), 0.f, Attr().withLabel (" dB")));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "drive", 1 }, "Drive",
+               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.3f));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "sat", 1 }, "Saturation",
+               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.3f));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "synth", 1 }, "Internal Synth", true));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "bypass", 1 }, "Bypass", false));
     return l;
@@ -87,6 +93,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     const auto& pk = kPrograms[(int) pProgram->load() % 2];
     core.setParams (pk.mode, pk.cons, pk.formant, pk.drive);
     core.setOutLp (pk.lpfHz);
+    core.setCarrierShape (pDrive->load(), pSat->load());
     const bool useSynth = pSynth->load() > 0.5f;
     const bool bypassed = pBypass->load() > 0.5f;
     const float vGain = 2.f * pVoice->load();

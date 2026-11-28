@@ -1,0 +1,5 @@
+[master 177e9f9] v0.5.1: carrier alignment per Robot Rocket talk - delay carrier by measured LPC staleness (18.5 ms), report real latency to host, band-flip staleness test
+ Date: Fri Nov 27 19:48:45 2026 +0100
+ 5 files changed, 152 insertions(+), 39 deletions(-)
+177e9f9 v0.5.1: carrier alignment per Robot Rocket talk - delay carrier by measured LPC staleness (18.5 ms), report real latency to host, band-flip staleness test
+AMEND-DONE

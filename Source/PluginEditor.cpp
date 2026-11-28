@@ -134,7 +134,8 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     setLookAndFeel (&laf);
 
     struct Def { const char* id; const char* name; };
-    static const Def defs[] = { { "voice", "VOICE" }, { "source", "SOURCE" }, { "out", "OUT" } };
+    static const Def defs[] = { { "voice", "VOICE" }, { "source", "SOURCE" }, { "out", "OUT" },
+                                { "drive", "DRIVE" }, { "sat", "SAT" } };
 
     for (size_t i = 0; i < knobs.size(); ++i)
     {
@@ -240,16 +241,16 @@ void TalkerEditor::resized()
     auto switchRow = grid.removeFromBottom ((int) (56.f * s));
     groove1 = switchRow.getY() - (int) (2.f * s);
 
-    const int colW = grid.getWidth() / 3;
+    const int colW = grid.getWidth() / 5;
     for (size_t i = 0; i < knobs.size(); ++i)
     {
         auto c = Rectangle<int> (grid.getX() + (int) i * colW, grid.getY(), colW, grid.getHeight())
-                     .reduced ((int) (6.f * s));
+                     .reduced ((int) (4.f * s));
         auto& k = knobs[i];
-        k.label.setFont (sansBold (12.f * s));
+        k.label.setFont (sansBold (11.f * s));
         k.label.setBounds (c.removeFromTop ((int) (20.f * s)));
         c.removeFromBottom ((int) (16.f * s));   // smaller bakelite knobs
-        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, (int) (90.f * s), (int) (18.f * s));
+        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, (int) (74.f * s), (int) (18.f * s));
         k.slider.setBounds (c);
     }
 

@@ -85,19 +85,19 @@ private:
 
 
 //==============================================================================
-// Hidden voice compressor: fixed soft-knee 4:1 with make-up, sitting directly
-// on the voice input so the LPC analysis and the gate see an even, dense
-// vocal signal. No UI - always on. Digital silence stays silent.
+// Hidden voice compressor: radio-announcer style - 10:1 with fast attack,
+// sitting directly on the voice input so the LPC analysis and the gate see an
+// even, dense vocal signal. No UI - always on. Digital silence stays silent.
 //==============================================================================
 class VoiceComp
 {
 public:
     void prepare (double sampleRate)
     {
-        atk = coefFor (0.005, sampleRate);
-        rel = coefFor (0.130, sampleRate);
-        gAtk = coefFor (0.003, sampleRate);
-        gRel = coefFor (0.070, sampleRate);
+        atk  = coefFor (0.001, sampleRate);
+        rel  = coefFor (0.080, sampleRate);
+        gAtk = coefFor (0.001, sampleRate);
+        gRel = coefFor (0.060, sampleRate);
         env = redCur = 0.f;
     }
 
@@ -108,7 +108,7 @@ public:
 
         const float edB  = 20.0f * std::log10 (env + 1e-9f);
         const float over = edB - thrDb;                    // amount above threshold
-        const float knee = ramp (over, -6.f, 6.f);         // soft knee around thr
+        const float knee = ramp (over, -3.f, 3.f);         // soft knee around thr
         const float red  = knee * std::max (0.f, over) * (1.f - 1.f / ratio);
         redCur += (red - redCur) * (red > redCur ? gAtk : gRel);
 
@@ -118,7 +118,55 @@ public:
 private:
     float atk = 0.01f, rel = 0.001f, gAtk = 0.01f, gRel = 0.001f;
     float env = 0.f, redCur = 0.f;
-    static constexpr float thrDb = -30.0f, ratio = 4.0f, makeup = 1.77828f; // +5 dB
+    static constexpr float thrDb = -38.0f, ratio = 10.0f, makeup = 2.51189f; // +8 dB
+};
+
+//==============================================================================
+// Hidden voice gate: sits after the compressor and mutes the noise floor the
+// compressor raises between words (broadcast chain: EQ -> comp -> gate).
+// Instant attack, ~80 ms hold, ~120 ms release. The threshold follows a slow
+// minimum follower (the noise floor) plus offset, so it adapts to the room
+// but never mutes real speech. Digital silence stays silent.
+//==============================================================================
+class VoiceGate
+{
+public:
+    void prepare (double sampleRate)
+    {
+        aEnv = coefFor (0.020, sampleRate);   // tracks the mean, not the spikes
+        rEnv = coefFor (0.050, sampleRate);
+        floorUp = 0.5f / (float) sampleRate;    // floor climbs ~0.5 dB/s at most
+        floorDn = 0.002f;
+        rel     = coefFor (0.120, sampleRate);
+        holdN   = (int) std::lround (0.080 * sampleRate);
+        env = gate = 0.f;
+        floorDb = -60.f;
+        holdCnt = 0;
+    }
+
+    // RMS-domain envelope: speech sits far above the noise floor here, so a
+    // fixed offset above the tracked floor separates talk from pause reliably
+    float process (float x) noexcept
+    {
+        const float a = x * x;
+        env += (a - env) * (a > env ? aEnv : rEnv);
+        const float dB = 10.0f * std::log10 (env + 1e-12f);
+        if (dB < floorDb) floorDb += (dB - floorDb) * floorDn;
+        else              floorDb += floorUp;
+        floorDb = std::min (-40.f, std::max (-90.f, floorDb));
+        const float thr  = std::min (-25.f, std::max (-50.f, floorDb + 15.f));
+        const float open = ramp (dB, thr - 2.f, thr + 4.f);
+        if (open > 0.999f) holdCnt = holdN;
+        else if (holdCnt > 0) --holdCnt;
+        const float tgt = holdCnt > 0 ? 1.0f : open;
+        gate += (tgt - gate) * (tgt > gate ? 1.0f : rel);
+        return x * gate;
+    }
+
+private:
+    float aEnv = 0.01f, rEnv = 0.001f, floorUp = 1e-5f, floorDn = 0.002f, rel = 0.001f;
+    float env = 0.f, gate = 0.f, floorDb = -60.f;
+    int holdN = 0, holdCnt = 0;
 };
 
 //==============================================================================
@@ -213,6 +261,13 @@ public:
         modeSet = true;
 
         vcomp.prepare (sampleRate);
+        vgate.prepare (sampleRate);
+
+        // broadcast EQ on the modulation signal: everything below 300 Hz and
+        // above 10 kHz out of the voice, before the compressor
+        vHP.highpass (hostSr, 300.0, 0.7071);
+        vLP.lowpass  (hostSr, 10000.0, 0.7071);
+        vHP.reset(); vLP.reset();
 
         cAtk = coefFor (0.002, hostSr);
         cRel = coefFor (0.060, hostSr);
@@ -252,6 +307,29 @@ public:
         }
     }
 
+    // carrier shaping: drive (hard distortion) then saturation (gentle), same
+    // stage for the sidechain input and the internal synth. 0 = neutral.
+    void setCarrierShape (float drive, float sat)
+    {
+        cDrive = std::min (1.f, std::max (0.f, drive));
+        cSat   = std::min (1.f, std::max (0.f, sat));
+    }
+
+    float shapeC (float x) const noexcept
+    {
+        if (cDrive > 0.001f)
+        {
+            const float g = 1.0f + 9.0f * cDrive;      // pre-gain, RMS-stable
+            x = std::tanh (x * g) / std::sqrt (g);
+        }
+        if (cSat > 0.001f)
+        {
+            const float g = 2.0f + 4.0f * cSat;
+            x = x * (1.0f - cSat) + cSat * (std::tanh (x * g) / std::tanh (g));
+        }
+        return x;
+    }
+
     int getLatencySamples() const noexcept { return 2 * decim + cdLen; }
 
     // meters (updated every analysis hop)
@@ -262,7 +340,18 @@ public:
     // one host-rate sample in, one stereo sample out
     void process (float voice, float cL, float cR, float& outL, float& outR) noexcept
     {
-        voice = vcomp.process (voice);   // hidden compressor feeds the whole engine
+        // broadcast voice chain: EQ 300 Hz..10 kHz -> hard compression -> gate
+        voice = vHP.process (voice);
+        voice = vLP.process (voice);
+        voice = vcomp.process (voice);
+        voice = vgate.process (voice);
+
+        // carrier shaping (sidechain or onboard synth): drive -> saturation
+        if (cDrive > 0.001f || cSat > 0.001f)
+        {
+            cL = shapeC (cL);
+            cR = shapeC (cR);
+        }
 
         // align the carrier with the LPC analysis: the voice estimate lags by
         // ~kAlignSec (window + hop + smoothing), so the carrier is delayed by
@@ -523,6 +612,9 @@ private:
     }
 
     VoiceComp vcomp;
+    VoiceGate vgate;
+    Biquad vHP, vLP;
+    float cDrive = 0.f, cSat = 0.f;
     int mode = 0;
 
     std::vector<float> cdBuf[2];

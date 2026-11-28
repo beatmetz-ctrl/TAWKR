@@ -48,7 +48,7 @@ private:
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> att;
     };
 
-    std::array<Knob, 3> knobs;       // voice, source, out
+    std::array<Knob, 5> knobs;       // voice, source, out, drive, sat
     std::array<Switch, 3> switches;  // [0] program cycle (A), [1] bypass (B), [2] synth source
     juce::MidiKeyboardComponent keyboard;
 

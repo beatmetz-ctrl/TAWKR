@@ -1,0 +1,7 @@
+[master 9f7c164] v0.5.2: sibilance + intelligibility tuning - spectral-gated sib detector (quieter, vowel-proof), faster LPC analysis (14ms window / 5ms hop, carrier align 13.5ms), NuVo order 16, NuVo outLPF 9k, less unvoiced noise
+ Date: Fri Nov 27 19:48:45 2026 +0100
+ 5 files changed, 152 insertions(+), 39 deletions(-)
+9f7c164 v0.5.2: sibilance + intelligibility tuning - spectral-gated sib detector (quieter, vowel-proof), faster LPC analysis (14ms window / 5ms hop, carrier align 13.5ms), NuVo order 16, NuVo outLPF 9k, less unvoiced noise
+?? commit_out3.txt
+?? commit_out4.txt
+AMEND2-DONE 

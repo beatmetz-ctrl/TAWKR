@@ -112,6 +112,35 @@ int main(int argc,char**argv){
     };
     double lo=level(0.03f), hi=level(0.5f);
     printf("voicecomp: quiet %.1f dB, loud %.1f dB, delta %.1f dB (voice delta ~24 dB, want < 12)\n",lo,hi,hi-lo);}
+  // hidden voice gate: the compressor's raised noise floor gets muted in pauses
+  { VoiceGate vg; vg.prepare (sr);
+    std::mt19937 r2(5); std::normal_distribution<float> n2(0,1);
+    const int half=(int)(0.5*sr), pause=(int)(1.0*sr); double inF=0,outF=0; int c2=0;
+    for(int k=0;k<3;k++){
+      for(int i=0;i<half;i++){ // "speech"
+        float x=0.25f*(float)sin(2*M_PI*140*i/sr)+0.03f*n2(r2);
+        vg.process(x);
+      }
+      for(int i=0;i<pause;i++){ // "pause": low-level noise floor
+        float x=0.002f*n2(r2);
+        float y=vg.process(x);
+        if(i>(int)(0.7*pause)){inF+=x*x;outF+=y*y;++c2;}
+      }
+    }
+    printf("voicegate: floor in %.1f dB, floor out %.1f dB, delta %.1f dB (want > 25)\n",
+           10*log10(inF/c2+1e-20),10*log10(outF/c2+1e-20),10*log10(inF/(outF+1e-20)));}
+  // carrier shaping: extreme drive + saturation stays finite and audible
+  { Core c; c.prepare (sr); c.setParams (true, 0.6f, 0.f, 0.f); c.setCarrierShape (1.f, 1.f);
+    PolySaw saw; saw.prepare (sr); saw.noteOn (57);
+    double e = 0; int bad = 0;
+    for (int i = 0; i < (int)(0.5*sr); ++i){
+      float cl,cr,yl,yr; saw.next(cl,cr);
+      c.process (0.25f*(float)sin(2*M_PI*700*i/sr), cl, cr, yl, yr);
+      if (i > (int)(0.2*sr)) e += yl*yl;
+      if (!std::isfinite(yl)) bad = 1;
+    }
+    printf("carrier shape: drive+sat extreme -> out %.1f dB, nan %d (want finite, audible)\n",
+           10*log10(e/(0.3*sr)+1e-20), bad);}
   // LPC coefficient staleness: the voice formants flip /a/ <-> /i/ every 125 ms;
   // the lag between the voice's high-band energy and the output's high-band
   // energy is exactly what the carrier alignment delay must compensate.
