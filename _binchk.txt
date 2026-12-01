@@ -1,0 +1,16 @@
+===PRESET-NAMES-IN-BINARY=== 
+Y:\TLKR\build\TalkerLPC_artefacts\Release\VST3\TAWKR.vst3\Contents\x86_64-win\TAWKR.vst3
+Y:\TLKR\build\TalkerLPC_artefacts\Release\VST3\TAWKR.vst3\Contents\x86_64-win\TAWKR.vst3
+===OBJ-TIMESTAMPS=== 
+ Datentr„ger in Laufwerk Y: ist Toshiber
+ Volumeseriennummer: 1A78-3EAC
+
+ Verzeichnis von Y:\TLKR\build\TalkerLPC.dir\Release
+
+01.12.2026  13:12        12.628.056 PluginEditor.obj
+
+ Verzeichnis von Y:\TLKR\build\TalkerLPC.dir\Release
+
+01.12.2026  13:12        12.757.112 PluginProcessor.obj
+               2 Datei(en),     25.385.168 Bytes
+               0 Verzeichnis(se), 26.563.526.656 Bytes frei

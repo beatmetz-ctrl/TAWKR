@@ -1,0 +1,12 @@
+﻿navy count: 11
+green face: True
+old grey face: False
+green side: True
+old wood: False
+green knob: True
+green cap: True
+green toggle: True
+lvlCol: True
+sheen: True
+kb sep: True
+kb white: True

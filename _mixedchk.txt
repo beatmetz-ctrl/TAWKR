@@ -1,0 +1,27 @@
+===BUILD-VST3-EDITOR-STRINGS=== 
+Y:\TLKR\build\TalkerLPC_artefacts\Release\VST3\TAWKR.vst3\Contents\x86_64-win\TAWKR.vst3
+Y:\TLKR\build\TalkerLPC_artefacts\Release\VST3\TAWKR.vst3\Contents\x86_64-win\TAWKR.vst3
+===EDITOR-OBJ=== 
+Y:\TLKR\build\TalkerLPC.dir\Release\PluginEditor.obj
+Y:\TLKR\build\TalkerLPC.dir\Release\PluginEditor.obj
+===INSTALLED=== 
+ Datentr„ger in Laufwerk C: ist System
+ Volumeseriennummer: 56B7-D70B
+
+ Verzeichnis von C:\Program Files\Common Files\VST3\TAWKR.vst3\Contents\x86_64-win
+
+29.11.2026  20:54    <DIR>          .
+29.11.2026  20:54    <DIR>          ..
+29.11.2026  20:54         6.544.384 TAWKR.vst3
+               1 Datei(en),      6.544.384 Bytes
+               2 Verzeichnis(se), 1.407.044.071.424 Bytes frei
+ Datentr„ger in Laufwerk C: ist System
+ Volumeseriennummer: 56B7-D70B
+
+ Verzeichnis von C:\Program Files\Common Files\VST3\TAWKR.vst3\Contents\Resources
+
+29.11.2026  20:54    <DIR>          .
+29.11.2026  20:54    <DIR>          ..
+29.11.2026  20:54             1.354 moduleinfo.json
+               1 Datei(en),          1.354 Bytes
+               2 Verzeichnis(se), 1.407.044.071.424 Bytes frei

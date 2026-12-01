@@ -1,0 +1,95 @@
+ Datentr„ger in Laufwerk Y: ist Toshiber
+ Volumeseriennummer: 1A78-3EAC
+
+ Verzeichnis von Y:\TLKR\Source
+
+01.12.2026  13:09    <DIR>          .
+01.12.2026  13:20    <DIR>          ..
+01.12.2026  13:08            52.008 led_preview.png
+01.12.2026  13:08             1.699 LIESMICH.txt
+01.12.2026  13:08            25.054 PluginEditor.cpp
+01.12.2026  13:08             2.494 PluginEditor.h
+01.12.2026  13:08            13.399 PluginProcessor.cpp
+01.12.2026  13:08             3.964 PluginProcessor.h
+01.12.2026  13:08            33.190 TalkerCore.h
+               7 Datei(en),        131.808 Bytes
+               2 Verzeichnis(se), 26.563.534.848 Bytes frei
+===LIESMICH=== 
+TAWKR v3 - Grain-Regler + Preset-Leiste
+
+Drop-in: diese 5 Dateien in dein Source-Verzeichnis kopieren (ersetzen), CMake unveraendert:
+  TalkerCore.h, PluginProcessor.h, PluginProcessor.cpp, PluginEditor.h, PluginEditor.cpp
+Basis: dein PluginProcessor_dbe241.cpp / _61b90a.h und der gruene Editor (PluginEditor_bebb1b.cpp).
+Wenn dein Editor inzwischen anders aussieht, sag Bescheid, dann uebertrage ich die Aenderungen dorthin.
+
+GRAIN (neuer 6. Regler)
+  0 = aus, 1 = voll. Wirkt nur auf den internen Synth und nur bei hohen Noten:
+  unter G2 (Note 43) nichts, bis G3 (55) blendet es ein. Default 0.70 = der Klang aus den Demos.
+  Parameter-ID "grain". Alte Projekte laden mit dem Default.
+
+PRESETS (Leiste unter dem Kopf)
+  < >        naechstes / vorheriges Preset
+  LCD        Klick = Liste aller Presets (+ "DELETE USER PRESET")
+  SAVE       aktuelle Reglerstellung unter eigenem Namen speichern
+  "*"        hinter dem Namen = seit dem Laden veraendert
+  Werkspresets (meine Schaetzwerte, nicht gehoert): ROBOT ROCKET (= Default), CLEAN ROBOT,
+  GRITTY CRACKLE, SMOOTH CHROME, TALK BOX, DARK BOX.
+  Eigene Presets liegen als XML in:
+    Windows  %APPDATA%\TAWKR\Presets\
+    macOS    ~/Library/Application Support/TAWKR/Presets/
+  und lassen sich dort kopieren/weitergeben. Der Presetname wird im Projekt mitgespeichert.
+  Preset enthaelt: Program, Voice, Source, Out, Drive, Sat, Grain (nicht Bypass / Synth-Schalter).
+
+Fenster: 640x430 (10 % hoeher wegen der Leiste).
+NICHT getestet: Der DSP-Core ist offline kompiliert und gerendert, die JUCE-Dateien (Editor, Presets)
+habe ich hier nicht kompilieren koennen (kein JUCE verfuegbar). Falls der Build einen Fehler wirft,
+schick mir die Meldung.
+===GRAIN-EDITOR=== 
+Y:\TLKR\Source\PluginEditor.cpp:13:    const Colour ink    { 0xff0e2318 };   // dunkelgruenes Lettering auf gruener Platte
+Y:\TLKR\Source\PluginEditor.cpp:59:void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos,
+Y:\TLKR\Source\PluginEditor.cpp:79:    // LED ring: segmented arc between knob and tick marks, lit up to the current value
+Y:\TLKR\Source\PluginEditor.cpp:94:            g.setColour (on.darker (0.9f).withAlpha (0.35f));                          // unlit LED
+Y:\TLKR\Source\PluginEditor.cpp:100:                g.setColour (on.withAlpha (0.35f + 0.65f * lit));                      // lit LED
+Y:\TLKR\Source\PluginEditor.cpp:108:    const float knobR = R * 0.54f;   // slightly smaller: room for the LED ring
+Y:\TLKR\Source\PluginEditor.cpp:196:                                { "drive", "DRIVE" }, { "sat", "SAT" }, { "grain", "GRAIN" } };
+Y:\TLKR\Source\PluginEditor.cpp:201:        k.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+Y:\TLKR\Source\PluginEditor.cpp:203:        k.slider.setRotaryParameters (juce::degreesToRadians (225.f), juce::degreesToRadians (495.f), true);
+Y:\TLKR\Source\PluginEditor.cpp:284:    switches[0].button.setButtonText (juce::String ("A: ") + progNames[m]);
+Y:\TLKR\Source\PluginEditor.cpp:291:        juce::String txt = "-- USER --";
+Y:\TLKR\Source\PluginEditor.cpp:300:                           && std::abs (val ("grain") - p.grain) < 0.006f;
+Y:\TLKR\Source\PluginEditor.cpp:447:    const bool scOn = scBus != nullptr && scBus->isEnabled();
+Y:\TLKR\Source\PluginEditor.cpp:448:    juce::String hint;
+Y:\TLKR\Source\PluginEditor.cpp:458:        hint = "HEARING THE SYNTH DIRECTLY? MUTE ITS TRACK - SIDESCHAIN ONLY";
+Y:\TLKR\Source\PluginEditor.h:8:// 70s studio-gear look: walnut cheeks, brushed metal faceplate, bakelite knobs, schwarzblau lettering, amber lamps.
+Y:\TLKR\Source\PluginEditor.h:14:    void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height,
+Y:\TLKR\Source\PluginEditor.h:15:                           float sliderPos, float rotaryStartAngle, float rotaryEndAngle,
+Y:\TLKR\Source\PluginEditor.h:60:    std::array<Knob, 6> knobs;       // voice, source, out, drive, sat, grain
+Y:\TLKR\Source\PluginProcessor.cpp:33:    pGrain   = apvts.getRawParameterValue ("grain");
+Y:\TLKR\Source\PluginProcessor.cpp:45:             juce::StringArray { "Nu Vo", "Talk Box" }, 0));
+Y:\TLKR\Source\PluginProcessor.cpp:56:    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "grain", 1 }, "Grain",
+Y:\TLKR\Source\PluginProcessor.cpp:71:        && (sc.isDisabled() || sc == mono || sc == stereo);
+Y:\TLKR\Source\PluginProcessor.cpp:102:    saw.setGrain (pGrain->load());
+Y:\TLKR\Source\PluginProcessor.cpp:120:    if (auto* sc = getBus (true, 1); sc != nullptr && sc->isEnabled())
+Y:\TLKR\Source\PluginProcessor.cpp:185:    const char* const kIds[7] = { "program", "voice", "source", "out", "drive", "sat", "grain" };
+Y:\TLKR\Source\PluginProcessor.cpp:209:    //            name              user   prog voice src  out   drive sat  grain
+Y:\TLKR\Source\PluginProcessor.cpp:226:            p.name = xml->getStringAttribute ("name", f.getFileNameWithoutExtension());
+Y:\TLKR\Source\PluginProcessor.cpp:233:            p.grain   = (float) xml->getDoubleAttribute (kIds[6], 0.7);
+Y:\TLKR\Source\PluginProcessor.cpp:243:juce::String TalkerAudioProcessor::getCurrentPresetName() const
+Y:\TLKR\Source\PluginProcessor.cpp:260:    setParam ("grain",   p.grain);
+Y:\TLKR\Source\PluginProcessor.cpp:264:bool TalkerAudioProcessor::saveUserPreset (const juce::String& rawName)
+Y:\TLKR\Source\PluginProcessor.cpp:266:    auto name = rawName.trim().toUpperCase().substring (0, 24);
+Y:\TLKR\Source\PluginProcessor.cpp:318:            const auto nm = apvts.state.getProperty ("presetName").toString();
+Y:\TLKR\Source\PluginProcessor.h:13://   Controls    : Voice, Source, Out, Drive, Sat, Grain knobs; A = program cycle, B = bypass
+Y:\TLKR\Source\PluginProcessor.h:31:    const juce::String getName() const override { return "TAWKR"; }
+Y:\TLKR\Source\PluginProcessor.h:43:    const juce::String getProgramName (int index) override
+Y:\TLKR\Source\PluginProcessor.h:48:    void changeProgramName (int, const juce::String&) override {}
+Y:\TLKR\Source\PluginProcessor.h:56:        juce::String name;
+Y:\TLKR\Source\PluginProcessor.h:58:        float program = 0, voice = 0.7f, source = 0.7f, out = 0.f, drive = 0.3f, sat = 0.3f, grain = 0.7f;
+Y:\TLKR\Source\PluginProcessor.h:64:    bool saveUserPreset (const juce::String& name);     // current knob settings -> file + list
+Y:\TLKR\Source\PluginProcessor.h:67:    juce::String getCurrentPresetName() const;
+Y:\TLKR\Source\PluginProcessor.h:84:                       *pDrive = nullptr, *pSat = nullptr, *pGrain = nullptr;
+===CMAKE=== 
+1:ï»¿cmake_minimum_required(VERSION 3.22)
+2:project(TalkerLPC VERSION 0.7.1)
+34:    JucePlugin_VersionString=\"0.7.1\"
+35:    JucePlugin_VersionCode=0x070100

@@ -1,7 +1,8 @@
-﻿#pragma once
+#pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
+#include <vector>
 #include "TalkerCore.h"
 
 //==============================================================================
@@ -9,7 +10,8 @@
 //   Main input  : VOICE (mic / vocal track)
 //   Source      : internal synth (keys) or the optional sidechain input
 //   Programs    : Nu Vo, Talk Box (both LPC; hidden voice compressor in the core)
-//   Controls    : Voice, Source, Out level knobs; A = program cycle, B = bypass
+//   Controls    : Voice, Source, Out, Drive, Sat, High (+ De-Ess ring) knobs; A = program cycle, B = bypass
+//   Presets     : factory + user presets (XML in the user's AppData / Application Support)
 //==============================================================================
 class TalkerAudioProcessor : public juce::AudioProcessor
 {
@@ -48,9 +50,26 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    // ---- presets -------------------------------------------------------------
+    struct Preset
+    {
+        juce::String name;
+        bool user = false;
+        float program = 0, voice = 0.7f, source = 0.7f, out = 0.f, drive = 0.3f, sat = 0.3f, high = 1.f, deess = 0.f, deessAuto = 0.f;
+    };
+    void refreshPresets();                              // rescans the user folder
+    int  getNumPresets() const { return (int) presets.size(); }
+    const Preset& getPreset (int i) const { return presets[(size_t) i]; }
+    void loadPreset (int index);
+    bool saveUserPreset (const juce::String& name);     // current knob settings -> file + list
+    bool deleteUserPreset (int index);
+    int  getCurrentPreset() const { return currentPreset; }   // -1 = edited / none
+    juce::String getCurrentPresetName() const;
+    void markEdited() { currentPreset = -1; }
+
     juce::AudioProcessorValueTreeState apvts;
     juce::MidiKeyboardState keyboardState;   // on-screen keyboard
-    std::atomic<float> meterLevel { 0.f }, meterVoiced { 0.f }, meterUnvoiced { 0.f }, meterCarrier { 0.f };
+    std::atomic<float> meterLevel { 0.f }, meterVoiced { 0.f }, meterUnvoiced { 0.f }, meterCarrier { 0.f }, meterDeEss { 0.f };
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -62,7 +81,12 @@ private:
 
     std::atomic<float> *pProgram = nullptr, *pVoice = nullptr, *pSource = nullptr,
                        *pSynth = nullptr, *pBypass = nullptr, *pOut = nullptr,
-                       *pDrive = nullptr, *pSat = nullptr;
+                       *pDrive = nullptr, *pSat = nullptr, *pHigh = nullptr, *pDeEss = nullptr, *pDeEssAuto = nullptr;
+
+    std::vector<Preset> presets;
+    int currentPreset = 0;
+    static juce::File presetDir();
+    void setParam (const char* id, float value);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TalkerAudioProcessor)
 };

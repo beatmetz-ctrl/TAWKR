@@ -1,0 +1,9 @@
+ref\out\ab_nuvo_c06_l80_v2.wav  (frames 250, sr 48000)
+  LTASS re 500 Hz:  250: +0.5 (ref ~-2)  500: +0.0 (ref ~+0)  1k: -11.9 (ref ~-6)  2k: -17.4 (ref ~-11)  4k: -17.8 (ref ~-16)  8k: -22.4 (ref ~-20)
+
+ref\out\ab_nuvo_c08_f2_l70_v2.wav  (frames 243, sr 48000)
+  LTASS re 500 Hz:  250: +0.8 (ref ~-2)  500: +0.0 (ref ~+0)  1k: -11.5 (ref ~-6)  2k: -15.4 (ref ~-11)  4k: -13.6 (ref ~-16)  8k: -21.9 (ref ~-20)
+
+ref\out\ab_talkbox_c06_l65_v2.wav  (frames 250, sr 48000)
+  LTASS re 500 Hz:  250: +0.5 (ref ~-2)  500: +0.0 (ref ~+0)  1k: -11.9 (ref ~-6)  2k: -17.5 (ref ~-11)  4k: -18.0 (ref ~-16)  8k: -23.8 (ref ~-20)
+

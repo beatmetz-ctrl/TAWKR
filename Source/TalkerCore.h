@@ -94,31 +94,37 @@ class VoiceComp
 public:
     void prepare (double sampleRate)
     {
-        atk  = coefFor (0.001, sampleRate);
+        atk  = coefFor (0.002, sampleRate);
         rel  = coefFor (0.080, sampleRate);
-        gAtk = coefFor (0.001, sampleRate);
+        gAtk = coefFor (0.003, sampleRate);
         gRel = coefFor (0.060, sampleRate);
+        look = (int) std::lround (0.004 * sampleRate);
+        buf.assign ((size_t) std::max (1, look), 0.f); pos = 0;
         env = redCur = 0.f;
     }
+    int lookahead() const noexcept { return look; }
 
     float process (float x) noexcept
     {
+        float xd = x;
+        if (look > 0) { xd = buf[(size_t) pos]; buf[(size_t) pos] = x; pos = pos + 1 == look ? 0 : pos + 1; }
         const float a = std::fabs (x);
         env += (a - env) * (a > env ? atk : rel);
 
         const float edB  = 20.0f * std::log10 (env + 1e-9f);
-        const float over = edB - thrDb;                    // amount above threshold
-        const float knee = ramp (over, -3.f, 3.f);         // soft knee around thr
+        const float over = edB - thrDb;
+        const float knee = ramp (over, -3.f, 3.f);
         const float red  = knee * std::max (0.f, over) * (1.f - 1.f / ratio);
         redCur += (red - redCur) * (red > redCur ? gAtk : gRel);
 
-        return x * (makeup * std::pow (10.0f, -redCur / 20.0f));
+        return xd * (makeup * std::pow (10.0f, -redCur / 20.0f));
     }
 
 private:
     float atk = 0.01f, rel = 0.001f, gAtk = 0.01f, gRel = 0.001f;
     float env = 0.f, redCur = 0.f;
-    static constexpr float thrDb = -38.0f, ratio = 10.0f, makeup = 2.51189f; // +8 dB
+    std::vector<float> buf; int pos = 0, look = 0;
+    static constexpr float thrDb = -38.0f, ratio = 4.0f, makeup = 2.51189f;
 };
 
 //==============================================================================
@@ -187,7 +193,7 @@ public:
         intSr  = sampleRate / (double) decim;
         phase  = 0;
 
-        cdLen = std::max (1, (int) std::lround (kAlignSec * sampleRate));
+        cdLen = std::max (1, (int) std::lround ((kAlignSec + 0.004) * sampleRate));
         cdBuf[0].assign ((size_t) cdLen, 0.f);
         cdBuf[1].assign ((size_t) cdLen, 0.f);
         cdPos = 0;
@@ -214,6 +220,7 @@ public:
 
         kSm = coefFor (0.004, intSr);
         gSm = coefFor (0.004, intSr);
+        gSmUp = coefFor (0.004, intSr);
         uSm = coefFor (0.006, intSr);   // voicing decision needs stability, not speed
         envCoef = coefFor (0.030, intSr);
         envAtk  = coefFor (0.0003, intSr);
@@ -222,6 +229,10 @@ public:
         powCoef  = coefFor (0.030, intSr);
         corrUp   = coefFor (0.080, intSr);
         corrDown = coefFor (0.015, intSr);
+        corrRelax = coefFor (0.150, intSr);
+        limCoef = coefFor (0.008, intSr); limAtk = coefFor (0.0015, intSr); limRel = coefFor (0.040, intSr); pFast = 0.f; limG = 1.f;
+        oHp[0].highpass (intSr, 300.0, 0.7071); oHp[1].highpass (intSr, 300.0, 0.7071);
+        oHp[0].reset(); oHp[1].reset();
         sibAtk = coefFor (0.0015, hostSr);
         sibRel = coefFor (0.045, hostSr);
 
@@ -282,7 +293,7 @@ public:
     {
         consonants = std::min (1.f, std::max (0.f, consonants));
         sens      = consonants;
-        noiseGain = 0.30f + 0.60f * consonants;   // less noise splatter on half-voiced frames
+        noiseGain = (0.30f + 0.60f * consonants) * 1.0f;   // less noise splatter on half-voiced frames
         sibAmt    = consonants;
         formantSt = formant;
         driveAmt  = drive;
@@ -332,6 +343,35 @@ public:
 
     int getLatencySamples() const noexcept { return 2 * decim + cdLen; }
 
+    // Real high band of the voice: everything above fc is taken from the DRY microphone signal
+    // (delayed to line up with the vocoded body). s/k/t then keep their natural top end instead of
+    // the synthetic noise ("paper rustling"). keepSynthSib scales the synthetic sibilance noise.
+    void setHfPass (float fc, float amount, float keepSynthSib)
+    {
+        hfAmt = amount; sibKeep = keepSynthSib;
+        if (fc != hfFc || hfSr != hostSr)
+        {
+            hfFc = fc; hfSr = hostSr;
+            dHp[0].highpass (hostSr, fc, 0.5412); dHp[1].highpass (hostSr, fc, 1.3066);
+        }
+        deLook = std::max (1, (int) std::lround (kDeEssLook * hostSr));
+        const int n = std::max (1, getLatencySamples() + 1 - deLook);
+        if ((int) dBuf.size() != n) { dBuf.assign ((size_t) n, 0.f); dPos = 0; }
+        if ((int) deBuf.size() != deLook) { deBuf.assign ((size_t) deLook, 0.f); dePos = 0; }
+        deAtk = coefFor (0.0004, hostSr); deRel = coefFor (0.045, hostSr);
+        deGAtk = coefFor (0.0004, hostSr); deGRel = coefFor (0.060, hostSr);
+        bAtk = coefFor (0.005, hostSr); bRel = coefFor (0.250, hostSr);
+    }
+
+    // 0 = off. Pulls the dry high band down when it gets loud (threshold falls from about
+    // -26 dBFS at the lowest setting to -52 dBFS at 1.0; 8:1) - s, k and t lose their spit, not their air.
+    void setDeEss (float amount) { deAmt = std::min (1.f, std::max (0.f, amount)); }
+
+    // AUTO: the threshold follows the level of the voice (about DE_AUTO_OFFSET dB under the running speech
+    // level), so it works at any input gain and the amount knob is not needed.
+    void setDeEssAuto (bool on) { deAuto = on; }
+    float deEssReductionDb() const noexcept { return deRed; }   // for the UI ring
+
     // meters (updated every analysis hop)
     float meterLevel() const noexcept    { return mLevel; }
     float meterVoiced() const noexcept   { return mVoiced; }
@@ -340,6 +380,7 @@ public:
     // one host-rate sample in, one stereo sample out
     void process (float voice, float cL, float cR, float& outL, float& outR) noexcept
     {
+        const float rawVoice = voice;   // untouched microphone signal for the dry high band
         // broadcast voice chain: EQ 300 Hz..10 kHz -> hard compression -> gate
         voice = vHP.process (voice);
         voice = vLP.process (voice);
@@ -394,7 +435,7 @@ public:
 
         // Catmull-Rom between the two middle points of 4 chronological samples
         const float t = (float) phase / (float) decim;
-        const float sibLevel = sibAmt * 0.55f * sibEnv * sibOpen * uCur * gateCur;
+        const float sibLevel = sibKeep * sibAmt * 0.55f * sibEnv * sibOpen * uCur * gateCur;
         float y[2];
         for (int ci = 0; ci < 2; ++ci)
         {
@@ -409,14 +450,61 @@ public:
             v += sibLevel * c.sibLp.process (c.sibHp.process (noise()));
             y[ci] = v;
         }
+        if (hfAmt > 0.f && ! dBuf.empty())
+        {
+            float hf = dHp[1].process (dHp[0].process (rawVoice));
+            {   // running speech level (broadband, before any processing) for the AUTO threshold
+                const float ab = std::fabs (rawVoice);
+                bEnv += (ab - bEnv) * (ab > bEnv ? bAtk : bRel);
+            }
+            if ((deAmt > 0.001f || deAuto) && ! deBuf.empty())
+            {
+                const float a = std::fabs (hf);
+                deEnv += (a - deEnv) * (a > deEnv ? deAtk : deRel);
+                const float thrDb = deAuto ? std::max (-62.0f, 20.0f * std::log10 (bEnv + 1e-9f) - DE_AUTO_OFFSET)
+                                           : -26.0f - 26.0f * deAmt;
+                const float over  = 20.0f * std::log10 (deEnv + 1e-9f) - thrDb;
+                float red   = std::max (0.f, over) * (1.0f - 1.0f / 8.0f);
+                if (deAuto) red = std::min (red, 10.0f);   // AUTO never ducks more than 10 dB
+                deRed += (red - deRed) * (red > deRed ? deGAtk : deGRel);
+                const float held = deBuf[(size_t) dePos];
+                deBuf[(size_t) dePos] = hf;
+                dePos = dePos + 1 == (int) deBuf.size() ? 0 : dePos + 1;
+                hf = held * std::pow (10.0f, -deRed / 20.0f);
+            }
+            else if (! deBuf.empty())
+            {   // keep the line running so switching the de-esser on later does not click
+                const float held = deBuf[(size_t) dePos];
+                deBuf[(size_t) dePos] = hf;
+                dePos = dePos + 1 == (int) deBuf.size() ? 0 : dePos + 1;
+                hf = held; deRed += (0.f - deRed) * deGRel; deEnv = 0.f;
+            }
+            const float d = dBuf[(size_t) dPos];
+            dBuf[(size_t) dPos] = hf;
+            dPos = dPos + 1 == (int) dBuf.size() ? 0 : dPos + 1;
+            y[0] += hfAmt * d;
+            y[1] += hfAmt * d;
+        }
         outL = y[0];
         outR = y[1];
     }
 
 private:
+    Biquad dHp[2];
+    std::vector<float> dBuf;
+    int dPos = 0;
+    float hfAmt = 0.f, sibKeep = 1.f, hfFc = 0.f;
+    double hfSr = 0.0;
+    // de-esser on the dry high band: detector sees the band now, the gain is applied to a copy
+    // delayed by kDeEssLook, so the first millisecond of an s/k/t burst is already ducked
+    bool deAuto = false; float bEnv = 0.f, bAtk = 0.1f, bRel = 0.001f;
+    float deAmt = 0.f, deEnv = 0.f, deRed = 0.f, deAtk = 0.1f, deRel = 0.001f, deGAtk = 0.1f, deGRel = 0.001f;
+    std::vector<float> deBuf; int dePos = 0, deLook = 0;
+    static constexpr double kDeEssLook = 0.002;
+    static constexpr float DE_AUTO_OFFSET = 24.0f;
     struct Chan
     {
-        Biquad lpC[2], lpO[3], peak, shelf, sibHp, sibLp;
+        Biquad lpC[2], lpO[3], peak, midPeak, shelf, sibHp, sibLp;
         float b[kMaxOrder + 1] = {};
         float hist[4] = {};
         float envC = 0.f, deem = 0.f;
@@ -442,7 +530,8 @@ private:
         }
         for (auto& c : ch)
         {
-            c.peak.peak (intSr, 1100.0, 0.9, nuvo ? 0.0 : 2.0);
+            c.peak.peak (intSr, 1100.0, 0.9, 4.0);
+            c.midPeak.peak (intSr, 2100.0, 0.9, 9.0);   // Talker mid heat: 1-2 kHz sits hot in the reference
             c.shelf.highShelf (intSr, 3500.0, 0.7, nuvo ? 4.0 : 3.0);
             // ref NuVo sibilance shoulder fades after ~6.4 kHz, TalkBox keeps air to 8 kHz
             c.sibLp.lowpass (hostSr, nuvo ? 6500.0 : 7800.0, 1.0);
@@ -480,7 +569,7 @@ private:
         const float uZ = ramp (zcr, 0.18f, 0.38f);
         const float uR = ramp (0.7f - r1n, 0.0f, 0.5f);
         const float score = 0.5f * (uZ + uR);
-        const float thr = 0.9f - 0.6f * sens;
+        const float thr = 0.9f - 0.6f * sens + 0.0f;
         uTgt = ramp (score, thr - 0.10f, thr + 0.10f);   // steeper: noise only when truly unvoiced
 
         // automatic gate: follow the noise floor, open ~8 dB above it
@@ -556,7 +645,7 @@ private:
 
         for (int i = 1; i <= kMaxOrder; ++i) kCur[i] += (kTgt[i] - kCur[i]) * kSm;
         gateCur += (gateTgt - gateCur) * (gateTgt > gateCur ? gAtk : gRel);
-        gainCur += (gainTgt * gateCur - gainCur) * gSm;
+        { const float gt = gainTgt * gateCur; gainCur += (gt - gainCur) * (gt > gainCur ? gSmUp : gSm); }
         uCur    += (uTgt - uCur) * uSm;
 
         // Talker behaviour: no source signal -> silence (no noise fallback)
@@ -571,7 +660,12 @@ private:
             Chan& S = ch[ci];
             const float c2 = cIn[ci] * cIn[ci];
             S.envC += (c2 > S.envC ? envAtk : envCoef) * (c2 - S.envC);
-            const float cN = cIn[ci] / std::sqrt (S.envC + 1e-4f);
+            // carrier excitation: partially normalized so the instrument's own
+            // dynamics (attacks, picking) survive — full RMS normalization made
+            // every render sound identically levelled and lifeless. The gain
+            // match (corrCur) absorbs the residual level.
+            const float envN = std::pow (std::max (S.envC, 1e-4f), 0.30f);
+            const float cN = cIn[ci] / envN;
 
             float f = ((1.0f - uCur) * cN + uCur * noiseGain * noise()) * gainCur * cGateCur;
             for (int i = kMaxOrder; i >= 1; --i)
@@ -588,28 +682,54 @@ private:
 
             float y = f + preEmph * S.deem;
             S.deem = y;
-            yc[ci] = S.shelf.process (S.peak.process (y));
+            yc[ci] = y;   // raw lattice output; the output EQ runs after the gain match
         }
 
         // level matching: a harmonic carrier excites the vocal-tract filter differently
         // than the voice does, so output power is steered to the analysed voice power
         vPow += (vPowTgt - vPow) * powCoef;
-        oPow += (0.5f * (yc[0] * yc[0] + yc[1] * yc[1]) - oPow) * powCoef;
-        float cT = vPow > 1e-10f ? std::sqrt (vPow / (oPow + 1e-12f)) : 1.0f;
-        cT = std::min (3.0f, std::max (0.3f, cT));
-        corrCur += (cT - corrCur) * (cT > corrCur ? corrUp : corrDown);
+        // measure the output level the same way the voice is measured (above 300 Hz).
+        // With a low carrier the fundamental + de-emphasis put most of the broadband power
+        // below 150 Hz, so the old broadband measure turned the gain DOWN (corr ~0.35)
+        // and squashed the formant region that carries the speech.
+        const float h0 = oHp[0].process (yc[0]), h1 = oHp[1].process (yc[1]);
+        oPow += (0.5f * (h0 * h0 + h1 * h1) - oPow) * powCoef;
+        // learn the correction only while voice AND carrier are sounding; relax to 1 in pauses
+        // (otherwise it winds up and the next syllable overshoots)
+        const bool learn = gateCur * cGateCur > 0.5f && oPow > 1e-9f && vPow > 1e-8f;
+        if (learn)
+        {
+            float cT = std::sqrt (vPow / (oPow + 1e-12f));
+            cT = std::min (kCorrMax, std::max (0.3f, cT));   // low carriers need far more than 3x in the speech band
+            corrCur += (cT - corrCur) * (cT > corrCur ? corrUp : corrDown);
+        }
+        else corrCur += (1.0f - corrCur) * corrRelax;
 
         for (int ci = 0; ci < 2; ++ci)
         {
-            float y = yc[ci] * corrCur;
+            Chan& S = ch[ci];
+            // speech band (>300 Hz) gets the full level correction; the low end (carrier
+            // fundamental, bass thump) is capped so a deep carrier does not boom
+            const float hf = ci == 0 ? h0 : h1;
+            float y = hf * corrCur + (yc[ci] - hf) * std::min (corrCur, 0.5f);
+            y *= 1.0f - 1.0f * uCur;
             if (driveAmt > 0.001f)
             {
                 const float g = 1.0f + 8.0f * driveAmt;
                 y = std::tanh (y * g) / std::sqrt (g);
             }
-            (ci == 0 ? yL : yR) = y;
+            y = S.shelf.process (S.midPeak.process (S.peak.process (y)));
+            yE[ci] = y;
         }
+        // onset limiter: the burst of a consonant must not exceed the analysed voice power
+        // (the slow level match learns from the previous vowel and lets the first 20 ms through)
+        pFast += (0.5f * (yE[0] * yE[0] + yE[1] * yE[1]) - pFast) * limCoef;
+        const float pMax = 1.5f * vPow + 1e-10f;
+        const float gT = pFast > pMax ? std::sqrt (pMax / pFast) : 1.0f;
+        limG += (gT - limG) * (gT < limG ? limAtk : limRel);
+        yL = yE[0] * limG; yR = yE[1] * limG;
     }
+    float yE[2] = { 0.f, 0.f }, pFast = 0.f, limG = 1.f, limCoef = 0.05f, limAtk = 0.3f, limRel = 0.01f;
 
     VoiceComp vcomp;
     VoiceGate vgate;
@@ -634,10 +754,13 @@ private:
 
     float kCur[kMaxOrder + 1] = {}, kTgt[kMaxOrder + 1] = {};
     float gainCur = 0.f, gainTgt = 0.f, uCur = 0.f, uTgt = 0.f, gateCur = 0.f, gateTgt = 0.f;
-    float kSm = 0.01f, gSm = 0.01f, uSm = 0.01f, envCoef = 0.001f, envAtk = 0.2f, gAtk = 0.01f, gRel = 0.001f;
+    float gSmUp = 0.01f, kSm = 0.01f, gSm = 0.01f, uSm = 0.01f, envCoef = 0.001f, envAtk = 0.2f, gAtk = 0.01f, gRel = 0.001f;
     float sibAtk = 0.01f, sibRel = 0.001f, sibEnv = 0.f, vBroad = 0.f, sibOpen = 0.f;
     float floorDb = -60.f;
     float vPow = 0.f, vPowTgt = 0.f, oPow = 0.f, corrCur = 1.f, powCoef = 0.01f, corrUp = 0.001f, corrDown = 0.01f;
+    float corrRelax = 0.001f;
+    static constexpr float kCorrMax = 4.0f;
+    Biquad oHp[2];
 
     Biquad outLp[2];
     float outLpHz = 20000.f;

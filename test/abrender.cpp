@@ -135,6 +135,23 @@ int main (int argc, char** argv)
     const float cdrv = argc > 9 ? (float) atof (argv[9]) : 0.f;
     const float csat = argc > 10 ? (float) atof (argv[10]) : 0.f;
 
+    // optional melody: argv[11] = comma list of MIDI notes, argv[12] = ms per note (default 250)
+    std::vector<int> melody;
+    double noteDur = 0.25;
+    if (argc > 11 && argv[11][0] != 0)
+    {
+        const char* p = argv[11];
+        while (*p)
+        {
+            const int n = atoi (p);
+            if (n >= 1 && n <= 127) melody.push_back (n);   // ignore garbage, clamp MIDI range
+            while (*p && *p != ',') ++p;
+            while (*p == ',') ++p;
+        }
+        if (argc > 12) noteDur = atof (argv[12]) / 1000.0;
+        if (noteDur < 0.02) noteDur = 0.02;
+    }
+
     Core core;
     core.prepare (sr);
     core.setParams (mode, cons, form, drv);
@@ -145,9 +162,21 @@ int main (int argc, char** argv)
     saw.prepare (sr);
     saw.noteOn (note);
 
+    const bool melodyOn = ! melody.empty();
+    const size_t noteLen = (size_t) std::lround (noteDur * sr);
+    int curNote = note;
+    size_t notePos = 0;
+    if (melodyOn) { curNote = melody[0]; saw.noteOn (curNote); }
+
     std::vector<float> L (voice.size(), 0.f), R (voice.size(), 0.f);
     for (size_t i = 0; i < voice.size(); ++i)
     {
+        if (melodyOn && i >= noteLen * (notePos + 1))
+        {
+            saw.noteOff (curNote);
+            ++notePos;
+            if (notePos < melody.size()) { curNote = melody[notePos]; saw.noteOn (curNote); }
+        }
         float cl, cr, yl, yr;
         saw.next (cl, cr);
         core.process (voice[i], cl, cr, yl, yr);

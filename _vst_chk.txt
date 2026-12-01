@@ -1,0 +1,10 @@
+ Datentr„ger in Laufwerk Y: ist Toshiber
+ Volumeseriennummer: 1A78-3EAC
+
+ Verzeichnis von Y:\TLKR\build\TalkerLPC_artefacts\Release\VST3\TAWKR.vst3\Contents\x86_64-win
+
+27.11.2026  15:33    <DIR>          .
+27.11.2026  15:33    <DIR>          ..
+01.12.2026  13:12         6.577.664 TAWKR.vst3
+               1 Datei(en),      6.577.664 Bytes
+               2 Verzeichnis(se), 26.563.534.848 Bytes frei

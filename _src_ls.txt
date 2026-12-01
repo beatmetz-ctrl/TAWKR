@@ -1,0 +1,16 @@
+ Datentr„ger in Laufwerk Y: ist Toshiber
+ Volumeseriennummer: 1A78-3EAC
+
+ Verzeichnis von Y:\TLKR\Source
+
+01.12.2026  13:11    <DIR>          ..
+01.12.2026  13:09    <DIR>          .
+01.12.2026  13:08            25.054 PluginEditor.cpp
+01.12.2026  13:08            52.008 led_preview.png
+01.12.2026  13:08             1.699 LIESMICH.txt
+01.12.2026  13:08             2.494 PluginEditor.h
+01.12.2026  13:08            13.399 PluginProcessor.cpp
+01.12.2026  13:08             3.964 PluginProcessor.h
+01.12.2026  13:08            33.190 TalkerCore.h
+               7 Datei(en),        131.808 Bytes
+               2 Verzeichnis(se), 26.564.399.104 Bytes frei

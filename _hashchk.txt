@@ -1,0 +1,18 @@
+BUILD  EA2A5FB7AE6651BCD27D7616BB3126C44E5E38182B1BA58113264E873EBFA2BE
+INSTALLEA2A5FB7AE6651BCD27D7616BB3126C44E5E38182B1BA58113264E873EBFA2BE
+MATCH=True
+In Zeile:1 Zeichen:203
++ ... ing($t); Write-Output ("HAS-GRAIN-DELETE=+$s.Contains("DELETE USER PR ...
++                                                            ~~~~~~
+Unerwartetes Token "DELETE" in Ausdruck oder Anweisung.
+In Zeile:1 Zeichen:203
++ ... GetString($t); Write-Output ("HAS-GRAIN-DELETE=+$s.Contains("DELETE U ...
++                                                                  ~
+Schlieáende ")" fehlt in einem Ausdruck.
+In Zeile:1 Zeichen:272
++ ... ELETE USER PRESET")); Write-Output ("HAS-GRAIN=+$s.Contains("GRAIN"))
++                                                                         ~
+Unerwartetes Token ")" in Ausdruck oder Anweisung.
+    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException
+    + FullyQualifiedErrorId : UnexpectedToken
+ 

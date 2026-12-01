@@ -1,0 +1,9 @@
+MK-DONE
+--- 
+MSBuild-Version 17.14.60+43b635718 für .NET Framework
+
+  Checking File Globs
+  TalkerLPC_rc_lib.vcxproj -> Y:\TLKR\build\TalkerLPC_rc_lib.dir\Release\TalkerLPC_rc_lib.lib
+  PluginEditor.cpp
+  PluginProcessor.cpp
+  TalkerLPC.vcxproj -> Y:\TLKR\build\TalkerLPC_artefacts\Release\TAWKR_SharedCode.lib

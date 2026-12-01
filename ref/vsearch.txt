@@ -1,0 +1,2 @@
+build\_deps\juce-src\modules\juce_audio_processors\utilities\ARA\juce_ARADocumentController.h
+FINDSTR: build\JuceLibraryCode\*.h kann nicht geöffnet werden.

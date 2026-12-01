@@ -1,0 +1,6 @@
+ref\out\ab_nuvo_c08_f2_l70_v4.wav  (frames 242, sr 48000)
+  LTASS re 500 Hz:  250: -1.5 (ref ~-2)  500: +0.0 (ref ~+0)  1k: -7.5 (ref ~-6)  2k: -15.1 (ref ~-11)  4k: -16.0 (ref ~-16)  8k: -25.3 (ref ~-20)
+
+ref\out\ab_nuvo_c08_f2_l65_v4.wav  (frames 242, sr 48000)
+  LTASS re 500 Hz:  250: -1.5 (ref ~-2)  500: +0.0 (ref ~+0)  1k: -7.5 (ref ~-6)  2k: -15.1 (ref ~-11)  4k: -16.1 (ref ~-16)  8k: -25.7 (ref ~-20)
+

@@ -1,0 +1,31 @@
+ Datentr„ger in Laufwerk Y: ist Toshiber
+ Volumeseriennummer: 1A78-3EAC
+
+ Verzeichnis von Y:\TLKR\_tools
+
+01.12.2026  13:12                 9 mk_status.txt
+               1 Datei(en),              9 Bytes
+               0 Verzeichnis(se), 26.563.547.136 Bytes frei
+FEHLER: Argument/Option ungltig - "|".
+Geben Sie "TASKLIST /?" ein, um die Syntax anzuzeigen.
+MSBuild-Version 17.14.60+43b635718 fÃ¼r .NET Framework
+
+  Checking File Globs
+  TalkerLPC_rc_lib.vcxproj -> Y:\TLKR\build\TalkerLPC_rc_lib.dir\Release\TalkerLPC_rc_lib.lib
+  PluginEditor.cpp
+  PluginProcessor.cpp
+  TalkerLPC.vcxproj -> Y:\TLKR\build\TalkerLPC_artefacts\Release\TAWKR_SharedCode.lib
+  juce_vst3_helper.vcxproj -> Y:\TLKR\build\Release\juce_vst3_helper.exe
+     Bibliothek "Y:/TLKR/build/TalkerLPC_artefacts/Release/VST3/TAWKR.lib" und Objekt "Y:/TLKR/build/TalkerLPC_artefacts/Release/VST3/TAWKR.exp" werden erstellt.
+  Code wird generiert.
+  Codegenerierung ist abgeschlossen.
+  TalkerLPC_VST3.vcxproj -> Y:\TLKR\build\TalkerLPC_artefacts\Release\VST3\TAWKR.vst3\Contents\x86_64-win\TAWKR.vst3
+  removing moduleinfo.json
+  creating Y:/TLKR/build/TalkerLPC_artefacts/Release/VST3/TAWKR.vst3/Contents/Resources/moduleinfo.json
+  abrender.cpp
+  abrender.vcxproj -> Y:\TLKR\build\Release\abrender.exe
+  harness.cpp
+  harness.vcxproj -> Y:\TLKR\build\Release\harness.exe
+  stress.cpp
+  stress.vcxproj -> Y:\TLKR\build\Release\stress.exe
+BUILD-EXIT 0 

@@ -1,0 +1,13 @@
+COPY-OK
+---VERIFY--- 
+C:\Program Files\Common Files\VST3\TAWKR.vst3\Contents\x86_64-win\TAWKR.vst3
+ Datentr„ger in Laufwerk C: ist System
+ Volumeseriennummer: 56B7-D70B
+
+ Verzeichnis von C:\Program Files\Common Files\VST3\TAWKR.vst3\Contents\x86_64-win
+
+01.12.2026  14:03    <DIR>          .
+01.12.2026  14:03    <DIR>          ..
+01.12.2026  14:02         6.590.976 TAWKR.vst3
+               1 Datei(en),      6.590.976 Bytes
+               2 Verzeichnis(se), 1.406.997.831.680 Bytes frei

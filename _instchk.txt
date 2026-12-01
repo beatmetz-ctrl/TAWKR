@@ -1,0 +1,325 @@
+===COMMON-VST3=== 
+C:\Program Files\Common Files\VST3\TAWKR.vst3\Contents
+C:\Program Files\Common Files\VST3\TAWKR.vst3\Contents\Resources
+C:\Program Files\Common Files\VST3\TAWKR.vst3\Contents\x86_64-win
+C:\Program Files\Common Files\VST3\TAWKR.vst3\Contents\Resources\moduleinfo.json
+C:\Program Files\Common Files\VST3\TAWKR.vst3\Contents\x86_64-win\TAWKR.vst3
+ Datentr„ger in Laufwerk C: ist System
+ Volumeseriennummer: 56B7-D70B
+
+ Verzeichnis von C:\Program Files\Common Files\VST3
+
+29.11.2026  20:54    <DIR>          .
+29.11.2026  03:10    <DIR>          ..
+25.03.2024  20:07    <DIR>          Abletunes
+02.11.2026  17:41    <DIR>          AIR Music Technology
+09.11.2026  11:52    <DIR>          Amorph_FX.vst3
+09.11.2026  11:52    <DIR>          Amorph_Instrument.vst3
+09.11.2026  11:52    <DIR>          Amorph_MIDI.vst3
+02.08.2026  22:21    <DIR>          Analog Legends
+05.12.2023  12:37    <DIR>          Antares
+24.10.2026  00:15    <DIR>          Arturia
+30.11.2022  21:20         2.811.256 Auburn Sounds Renegate-64.vst3
+09.02.2023  17:35        44.275.200 Backmask.vst3
+29.01.2024  13:37        61.455.872 BASSROOM.vst3
+22.10.2026  17:50    <DIR>          Beatsurfing
+20.07.2023  19:47    <DIR>          Boz Digital Labs
+25.10.2025  15:19    <DIR>          Brainworx
+05.10.2025  10:51         7.708.080 bx_cleansweep V2.vst3
+05.10.2025  10:51        13.494.184 bx_clipper.vst3
+05.10.2025  10:51        17.388.456 bx_masterdesk Classic.vst3
+05.10.2025  10:51        18.342.320 bx_rockrack V3 Player.vst3
+05.10.2025  10:51        11.037.096 bx_solo.vst3
+05.10.2025  10:51         6.774.192 bx_subfilter.vst3
+15.11.2025  14:54    <DIR>          Cableguys
+02.09.2022  12:51    <DIR>          Celemony
+29.11.2026  03:10    <DIR>          CHIMERA.vst3
+21.06.2023  22:02    <DIR>          CHOWTapeModel.vst3
+06.04.2022  16:52         6.248.960 Colorizer.vst3
+05.03.2022  16:37    <DIR>          Darksichord.instruments
+29.11.2019  18:39         4.051.456 Darksichord.vst3
+26.11.2026  23:53    <DIR>          Deal8.vst3
+17.07.2023  10:30         3.845.368 Deelay.vst3
+21.11.2026  01:56    <DIR>          DickSmasher.vst3
+10.02.2025  13:59        81.261.216 Dirty Tape.vst3
+08.09.2023  08:17        14.963.712 Diva(x64).vst3
+06.10.2023  13:16               780 Diva.data.lnk
+10.02.2025  14:11        77.035.192 Drawmer S73.vst3
+21.11.2026  13:37    <DIR>          DreamEater.vst3
+05.10.2025  10:51         6.682.032 elysia niveau filter.vst3
+25.11.2026  19:14    <DIR>          FabFilter
+27.07.2024  19:00    <DIR>          GForce
+05.07.2026  16:55    <DIR>          GRM
+01.05.2021  23:29         7.486.464 HY-ESG(x64).vst3
+28.11.2026  19:24    <DIR>          Imaginando
+29.11.2026  19:10    <DIR>          iZotope
+30.04.2021  10:13         5.130.240 KeysOfThe70s2.vst3
+17.08.2026  22:28    <DIR>          KORG
+07.05.2013  07:10           732.160 Lisp x64.vst3
+25.07.2023  14:09    <DIR>          MeldaProduction
+13.09.2022  11:52        34.647.040 MicroKorg Editor VST3.vst3
+09.02.2023  17:49        20.303.872 MISHBY.vst3
+29.01.2024  13:44        70.626.816 MIXROOM.vst3
+21.11.2026  01:56    <DIR>          MouthOfSorrow.vst3
+14.10.2026  15:16        98.909.264 MPC 3.vst3
+13.06.2025  20:11    <DIR>          Native Instruments
+05.04.2025  18:59    <DIR>          Nexus.vst3
+05.01.2024  14:45        65.404.928 Omnisphere.vst3
+25.11.2026  18:17    <DIR>          Photon ARA2.vst3
+09.02.2023  17:54        65.295.360 PocketDimension.vst3
+15.06.2023  13:04    <DIR>          Reason Studios
+27.11.2026  04:29    <DIR>          Robot_Rocket.vst3
+02.08.2026  12:23    <DIR>          Roland
+15.03.2023  18:20    <DIR>          Roland VS
+17.05.2020  16:16    <DIR>          RVK-808 VST3 WIN x64
+10.02.2025  12:11        70.484.128 Saturation Knob.vst3
+21.09.2013  14:47         2.246.144 SDRR.vst3
+15.08.2023  18:50        47.744.000 Serato Sample.vst3
+08.10.2023  14:31    <DIR>          Serato.Sample.Runtime
+18.11.2020  14:24        11.629.056 SketchCassette II.vst3
+30.11.2024  23:49    <DIR>          Slate Digital
+02.07.2023  09:15        30.110.720 SOLO.vst3
+16.10.2026  12:43    <DIR>          sonible
+04.12.2013  10:36        19.030.552 SPAN Plus.vst3
+05.10.2025  10:51         5.770.160 SPL Free Ranger.vst3
+24.10.2026  13:46    <DIR>          Steinberg
+03.11.2025  20:42    <DIR>          TAQSIM
+29.11.2026  20:54    <DIR>          TAWKR.vst3
+29.09.2021  16:39    <DIR>          TBProAudio
+12.06.2024  14:11         5.011.456 TheMasker.vst3
+05.10.2025  14:41    <DIR>          Toontrack
+05.01.2024  19:25        60.502.016 Trilian.vst3
+14.07.2023  18:03    <DIR>          Valhalla DSP
+16.09.2020  23:23         3.734.528 ValhallaSpaceModulator.vst3
+11.11.2021  00:48         3.868.672 ValhallaSupermassive.vst3
+21.06.2019  10:59         3.457.574 VocALign Project 3 VST 3_6.pdf
+09.07.2019  13:58        29.318.656 VocALignProject(64bit).vst3
+28.03.2024  19:47        43.406.760 Vocodine.vst3
+26.02.2021  07:47        31.270.400 Warlock.vst3
+07.08.2025  17:40         9.779.416 WaveShell1-VST3 15.0_x64.vst3
+07.08.2025  17:40        10.079.432 WaveShell1-VST3 15.3_x64.vst3
+07.08.2025  17:40        10.207.960 WaveShell1-VST3 16.0_x64.vst3
+29.11.2026  02:13    <DIR>          WhatsThatVoice.vst3
+28.03.2024  18:36    <DIR>          Youlean
+04.08.2021  21:33        11.645.952 Zebra2(x64).vst3
+12.02.2023  20:41               800 Zebra2.data.lnk
+04.08.2021  21:39        12.294.656 ZebraHZ(x64).vst3
+12.02.2023  20:41               809 ZebraHZ.data.lnk
+01.07.2026  22:47    <DIR>          Zynaptiq
+              48 Datei(en),  1.167.505.363 Bytes
+              49 Verzeichnis(se), 1.407.044.100.096 Bytes frei
+===STEINBERG=== 
+ Datentr„ger in Laufwerk C: ist System
+ Volumeseriennummer: 56B7-D70B
+
+ Verzeichnis von C:\Program Files\Steinberg\VstPlugins
+
+27.11.2026  04:25    <DIR>          .
+05.11.2026  21:07    <DIR>          ..
+09.07.2020  11:49             3.584 Absynth 5 FX Surround.64.dll
+27.11.2026  04:25               164 Absynth 5 FX Surround.64.txt
+09.07.2020  11:49             3.584 Absynth 5 FX.64.dll
+27.11.2026  04:25               155 Absynth 5 FX.64.txt
+09.07.2020  11:49             3.584 Absynth 5 Stereo.64.dll
+27.11.2026  04:25               183 Absynth 5 Stereo.64.txt
+05.02.2013  16:00            63.864 Absynth 5 Stereo.dll
+09.07.2020  11:49             3.584 Absynth 5.64.dll
+27.11.2026  04:25               176 Absynth 5.64.txt
+05.02.2013  16:00        38.386.040 Absynth 5.dll
+18.02.2022  21:19        41.964.544 Addictive Keys.dll
+27.11.2026  04:25    <DIR>          Antares x86
+03.11.2025  20:50    <DIR>          AudioRealism
+30.03.2023  16:13    <DIR>          AudioThing
+29.08.2020  23:23    <DIR>          AVOX Evo VST
+18.07.2020  11:50             3.584 B4 II.64.dll
+18.07.2020  11:50               182 B4 II.64.txt
+09.02.2023  17:35        44.141.056 Backmask.dll
+18.07.2020  11:50             3.584 Battery 3.64.dll
+18.07.2020  11:50               186 Battery 3.64.txt
+02.05.2013  16:00        39.164.720 Battery 4.dll
+18.07.2020  11:50             3.584 Bitcrusher.64.dll
+18.07.2020  11:50               133 Bitcrusher.64.txt
+23.11.2016  20:51         2.981.640 Bitsonic Sound Recovery.dll
+04.11.2020  20:13    <DIR>          Bitspeek
+22.04.2025  15:24        13.449.128 bx_clipper.dll
+15.11.2025  14:54    <DIR>          Cableguys
+18.10.2011  15:50           692.736 CamelCrusher.dll
+20.05.2022  12:50               873 CamelCrusherData.lnk
+09.07.2020  11:49             3.584 CamelPhat3.64.dll
+19.11.2023  12:14               177 CamelPhat3.64.txt
+01.10.2023  12:27             1.502 CamelPhatData.lnk
+09.07.2020  11:49             3.584 ChordSpace.64.dll
+22.11.2023  10:50               197 ChordSpace.64.txt
+18.07.2020  11:50             3.584 Chorus CH-2.64.dll
+18.07.2020  11:50               134 Chorus CH-2.64.txt
+05.04.2025  18:54    <DIR>          D16 Group
+18.07.2020  11:50             3.584 dblue_Glitch_v1_3.64.dll
+18.07.2020  11:50               170 dblue_Glitch_v1_3.64.txt
+11.10.2020  14:36             3.584 Deep Throat Synth v0.94.64.dll
+11.10.2020  14:36               200 Deep Throat Synth v0.94.64.txt
+06.07.2012  06:53             1.864 DefaultTabs.txt
+27.07.2012  15:01               516 demo.key
+18.11.2026  23:38         8.078.336 DickSmasher.dll
+12.02.2023  21:17    <DIR>          discoDSP
+08.09.2023  08:17        14.963.712 Diva(x64).dll
+06.10.2023  13:16               780 Diva.data.lnk
+27.10.2024  14:09         4.416.512 DreamEater.dll
+18.06.2012  20:53         8.048.263 DSK Music Box.dll
+18.07.2020  11:50    <DIR>          DSK Saxophones - win32
+24.12.2010  16:00         1.734.902 DUNE Manual.pdf
+24.12.2010  16:00         7.547.904 DUNE64.dll
+25.08.2020  22:40        17.582.592 Elephant.dll
+29.11.2012  16:00         1.447.424 FabFilter Pro-C (Mono SC) x64.dll
+29.11.2012  16:00         1.447.424 FabFilter Pro-C (Mono) x64.dll
+29.11.2012  16:00         1.447.424 FabFilter Pro-C (SC) x64.dll
+29.11.2012  16:00         1.447.424 FabFilter Pro-C x64.dll
+29.11.2012  16:00         2.009.088 FabFilter Timeless 2 (SC) x64.dll
+09.07.2020  11:49             3.584 FabFilter Timeless 2 (SC).64.dll
+19.03.2024  19:05               169 FabFilter Timeless 2 (SC).64.txt
+29.11.2012  16:00         2.009.088 FabFilter Timeless 2 x64.dll
+09.07.2020  11:49             3.584 FabFilter Timeless 2.64.dll
+19.03.2024  19:05               164 FabFilter Timeless 2.64.txt
+26.07.2020  00:08             3.584 fbvc64.64.dll
+26.07.2020  00:08               194 fbvc64.64.txt
+18.07.2020  11:51             3.584 FET Compressor.64.dll
+18.07.2020  11:51               137 FET Compressor.64.txt
+18.07.2020  11:51             3.584 FireBird.64.dll
+18.07.2020  11:51               155 FireBird.64.txt
+05.02.2013  16:00        17.229.168 FM8.dll
+11.10.2020  00:02               578 FreebieHost.cfg
+24.01.2021  16:08           768.512 GChorus.dll
+18.07.2020  11:51             3.584 GDuckDly.64.dll
+18.07.2020  11:51               166 GDuckDly.64.txt
+24.01.2021  16:08           750.592 GDuckDly.dll
+17.08.2020  16:08             3.584 GlueReeds.64.dll
+17.08.2020  16:08               185 GlueReeds.64.txt
+24.01.2021  16:08           741.888 GRevDly.dll
+24.01.2021  16:08           765.440 GTune.dll
+09.07.2020  11:49             3.584 Guitar Rig 4.64.dll
+27.11.2026  04:25               155 Guitar Rig 4.64.txt
+01.10.2009  15:13        48.145.920 Guitar Rig 4.dll
+04.11.2013  16:00        79.865.648 Guitar Rig 5.dll
+15.12.2020  13:20               912 GVSTLicense.txt
+01.05.2021  23:29         7.329.280 HY-ESG(x64).dll
+14.07.2024  13:23                47 Internet shortcut.url
+18.07.2020  11:51    <DIR>          iZotope
+11.10.2020  14:38               236 iZotope VocalSynth.64.txt
+11.11.2020  20:17         3.104.256 iZotope VocalSynth.dll
+07.11.2018  21:07        24.040.984 iZTonalBalanceControl.dll
+18.01.2020  13:53        26.865.152 iZVocalSynth.dll
+25.07.2020  19:02             3.584 Jupiter-8V2.64.dll
+25.07.2020  19:02               188 Jupiter-8V2.64.txt
+12.01.2021  13:18    <SYMLINKD>     Kontakt 5 [E:\wichtige software\_AUDIO SOFT\NATIVE INSTRUMENTS\Native.Instriments.Kontakt.5.v5.6.8.WiN-SYMLiNK.iNSTALLER\C\Program Files (x86)\VstPlugins\Native Instruments\Kontakt 5\x64]
+02.08.2026  12:18    <DIR>          KORG
+11.02.2026  20:03        16.469.544 KV-Element-FX.dll
+11.02.2026  20:03        16.468.680 KV-Element.dll
+18.07.2020  11:52    <DIR>          Lexicon
+01.05.2011  16:00             3.131 License.txt
+18.07.2020  11:52             3.584 Lisp.64.dll
+18.07.2020  11:52               162 Lisp.64.txt
+18.07.2020  11:52             3.584 Lo-Fizer.64.dll
+18.07.2020  11:52               161 Lo-Fizer.64.txt
+05.03.2022  16:41    <DIR>          Lofi Keys 2
+01.01.2018  00:00         7.600.640 M1.dll
+29.03.2021  18:54           155.136 Mackity64.dll
+17.01.2020  14:06         2.591.744 Martinic Kee Bass.dll
+25.05.2011  16:00        51.266.376 Massive.dll
+06.08.2026  23:56    <DIR>          MIDI Programs
+09.02.2023  17:49        20.168.704 MISHBY.dll
+11.01.2025  23:48         4.767.744 MouthOfSorrow.dll
+27.11.2026  04:25    <DIR>          Native Instruments
+11.10.2020  00:02         4.338.176 NemesisDemo.dll
+11.10.2020  00:02         2.332.672 NemesisDemo.exe
+11.10.2020  00:02                 0 NemesisMouse.cfg
+11.10.2020  00:02    <DIR>          Nemesis_arps
+11.10.2020  00:02    <DIR>          Nemesis_sounds
+11.10.2020  00:02    <DIR>          Nemesis_waves
+18.07.2020  11:36             3.584 Nexus.64.dll
+18.07.2020  11:36               182 Nexus.64.txt
+26.12.2024  14:13        22.651.128 Nexus.dll
+18.07.2020  11:53    <DIR>          Oatmeal
+05.01.2024  13:31        65.106.432 Omnisphere.dll
+10.07.2016  23:38         2.069.504 PG-8X.dll
+11.11.2026  15:28               219 PG-8X.ini
+09.02.2023  17:54        65.158.144 PocketDimension.dll
+11.10.2020  12:05    <DIR>          Poly-Ana backgrounds
+11.10.2020  12:05    <DIR>          Poly-Ana_Banks
+01.05.2011  16:00         9.976.832 Poly-Ana_x64.dll
+18.07.2020  11:53             3.584 Pro-53.64.dll
+18.07.2020  11:53               183 Pro-53.64.txt
+11.10.2020  14:47             3.584 PSP VintageWarmer2.64.dll
+11.10.2020  14:47               176 PSP VintageWarmer2.64.txt
+01.03.2026  12:06             1.009 readme.txt
+09.07.2020  11:49             3.584 RealGuitar.64.dll
+27.11.2026  04:25               177 RealGuitar.64.txt
+01.09.2012  17:55           268.568 RealGuitar.dll
+01.09.2012  17:55           886.552 RealGuitar.exe
+06.09.2012  16:00         1.656.600 RealGuitarEngine.dll
+01.09.2012  17:55           852.248 RealGuitarLooper.dll
+01.09.2012  17:55           549.656 RealGuitarSampler.dll
+06.09.2012  16:00         2.745.112 RealGuitarView.dll
+25.08.2023  20:04               414 regkey.dat
+26.07.2020  00:05         5.273.600 Regressif.dll
+11.10.2020  00:02         6.695.856 Saurus.pdf
+11.10.2020  00:02    <DIR>          Saurus_arps
+11.10.2020  00:02    <DIR>          Saurus_sounds
+18.12.2013  23:33         2.087.424 SDRR.dll
+25.06.2012  10:03               478 Sequences.txt
+15.08.2023  18:48        47.659.520 Serato Sample.dll
+08.10.2023  14:31    <DIR>          Serato.Sample.Runtime
+06.04.2021  12:48             3.584 SIR2.64.dll
+06.04.2021  12:48               157 SIR2.64.txt
+24.11.2025  17:54    <DIR>          Softube
+20.07.2015  23:16         3.798.016 Sonatina Horn - 64.dll
+20.07.2015  23:16    <DIR>          Sonatina Horn - 64.instruments
+05.11.2020  00:53    <DIR>          Sonic Charge
+26.07.2023  16:19    <DIR>          SoundToys
+01.09.2012  17:55           425.240 StgMan.exe
+18.07.2020  11:56    <DIR>          Synapse Audio
+29.01.2020  22:17         3.224.576 TAL-Chorus-LX-64.dll
+17.08.2020  16:06             3.584 TAL-Elek7ro-II.64.dll
+17.08.2020  16:06               190 TAL-Elek7ro-II.64.txt
+07.04.2010  20:56         1.860.608 TAL-Elek7ro-II.dll
+18.10.2009  17:34         1.834.496 TAL-Elek7ro.dll
+07.03.2010  17:24         1.534.464 TAL-U-No-62.dll
+07.11.2018  21:07         3.114.496 Tonal Balance Control.dll
+05.10.2025  14:36    <DIR>          Toontrack
+05.01.2024  18:57        60.204.032 Trilian.dll
+12.01.2020  20:52        11.311.616 Turnado.dll
+09.10.2015  14:53         4.357.120 TyrellN6(x64).dll
+12.02.2023  20:40               824 TyrellN6.data.lnk
+11.10.2020  14:48             3.584 UltraVoice.64.dll
+11.10.2020  14:48               133 UltraVoice.64.txt
+11.10.2020  00:02           179.942 unins000.dat
+11.10.2020  00:02           813.217 unins000.exe
+14.07.2024  13:23            15.291 unins001.dat
+14.07.2024  13:22         2.654.119 unins001.exe
+17.07.2020  21:21    <DIR>          Uninstall Nexus
+19.03.2024  19:00           250.346 uninstall.exe
+26.07.2020  00:08             3.584 unstable.64.dll
+26.07.2020  00:08               161 unstable.64.txt
+27.11.2026  04:25    <DIR>          URS
+13.10.2020  18:00         3.091.968 ValhallaSupermassive_x64.dll
+27.02.2013  16:00         3.595.264 ValhallaVintageVerb_x64.dll
+07.09.2014  11:34         3.785.728 VibroMaster.dll
+19.05.2022  10:13    <DIR>          VibroMaster.instruments
+19.05.2022  10:23    <DIR>          VinKey
+29.10.2020  13:55         5.886.464 VinKEY.dll
+18.07.2020  12:04             3.584 Vinylizer.64.dll
+18.07.2020  12:04               162 Vinylizer.64.txt
+18.07.2020  12:05             3.584 VoiceDesigner - Mono Insert.dll
+18.07.2020  12:05               150 VoiceDesigner - Mono Insert.txt
+18.07.2020  12:27    <DIR>          Voxengo
+14.02.2017  13:40         4.057.600 VSCO2 Horn - 64.dll
+14.02.2017  13:40    <DIR>          VSCO2 Horn - 64.instruments
+01.03.2026  11:55           453.632 vst3shell.core
+01.03.2026  11:55           537.600 vst3shell.x64.core
+05.03.2013  16:00         6.461.952 WAVESTATION x64.dll
+05.03.2013  16:00         5.972.480 WAVESTATION.dll
+28.03.2024  18:36    <DIR>          Youlean
+18.07.2020  12:05             3.584 Youlean Loudness Meter 2.64.dll
+18.07.2020  12:05               212 Youlean Loudness Meter 2.64.txt
+             165 Datei(en),    951.988.535 Bytes
+              40 Verzeichnis(se), 1.407.044.100.096 Bytes frei
+===APPDATA-CACHE=== 
+Datei nicht gefunden
