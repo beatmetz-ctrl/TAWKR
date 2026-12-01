@@ -1,5 +1,5 @@
 ﻿#include "PluginEditor.h"
-#include "BinaryData.h"   // Audiowide-Regular.ttf (juce_add_binary_data: TalkerData)
+#include "BinaryData.h"   // Campana.otf + BarlowSemiCondensed-SemiBold.ttf (TalkerData)
 #include <cmath>
 
 using juce::Colour;
@@ -17,27 +17,32 @@ namespace
     const Colour sideCol2 { 0xffe5d894 };
     const Colour grainCol { 0xff8a6b34 };  // Maserung
 
-    // Audiowide (eingebettet per juce_add_binary_data): identische Darstellung auf
-    // jedem Rechner, unabhaengig von installierten Schriften. Ein Gewicht - die
-    // "Fettschrift" steckt im Font selbst, Kerning macht den Rest.
-    juce::Typeface::Ptr uiTypeface()
+    // Fonts (OFL, eingebettet per juce_add_binary_data): Campana nur fuer den
+    // TAWKR-Titel, Barlow SemiCondensed SemiBold fuer alles Uebrige. Eingebettet,
+    // damit die UI auf jedem Rechner identisch aussieht.
+    juce::Typeface::Ptr titleTypeface()
     {
         static auto tf = juce::Typeface::createSystemTypefaceFor (
-            BinaryData::AudiowideRegular_ttf, BinaryData::AudiowideRegular_ttfSize);
+            BinaryData::Campana_otf, BinaryData::Campana_otfSize);
         return tf;
     }
 
-    juce::Font sansBold (float h)
+    juce::Typeface::Ptr uiTypeface()
     {
-        return juce::Font (juce::FontOptions (uiTypeface()).withHeight (h));
+        static auto tf = juce::Typeface::createSystemTypefaceFor (
+            BinaryData::BarlowSemiCondensedSemiBold_ttf, BinaryData::BarlowSemiCondensedSemiBold_ttfSize);
+        return tf;
     }
+
+    juce::Font sansBold (float h)  { return juce::Font (juce::FontOptions (uiTypeface()).withHeight (h)); }
+    juce::Font titleFont (float h) { return juce::Font (juce::FontOptions (titleTypeface()).withHeight (h)); }
 
     // Titel nur als Outline: Text als Pfad, gezeichnet wird nur die Kontur (kein Fill)
     void outlineText (Graphics& g, const juce::String& text, float height, Colour col,
                       juce::Rectangle<float> area, float strokeW)
     {
         juce::GlyphArrangement ga;
-        ga.addLineOfText (sansBold (height), text,
+        ga.addLineOfText (titleFont (height), text,
                           area.getX(), area.getCentreY() + height * 0.36f);
         juce::Path p;
         ga.createPath (p);
@@ -45,28 +50,6 @@ namespace
         g.strokePath (p, juce::PathStrokeType (strokeW, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    void drawLamp (Graphics& g, juce::Point<float> c, float r, Colour col, float brightness)
-    {
-        brightness = juce::jlimit (0.f, 1.f, brightness);
-
-        if (brightness > 0.02f)
-        {
-            g.setColour (col.withAlpha (0.22f * brightness));
-            g.fillEllipse (Rectangle<float> (r * 4.f, r * 4.f).withCentre (c));
-        }
-
-        g.setColour (Colour (0xff0d0a08));
-        g.fillEllipse (Rectangle<float> (r * 2.5f, r * 2.5f).withCentre (c));
-
-        const auto lamp = Rectangle<float> (r * 2.f, r * 2.f).withCentre (c);
-        g.setGradientFill (juce::ColourGradient (col.brighter (0.5f).withAlpha (0.25f + 0.75f * brightness),
-                                                 c.x - r * 0.3f, c.y - r * 0.4f,
-                                                 col.darker (0.8f).withAlpha (0.35f + 0.65f * brightness),
-                                                 c.x + r, c.y + r, true));
-        g.fillEllipse (lamp);
-        g.setColour (juce::Colours::white.withAlpha (0.10f + 0.25f * brightness));
-        g.fillEllipse (Rectangle<float> (r * 0.7f, r * 0.45f).withCentre ({ c.x - r * 0.3f, c.y - r * 0.5f }));
-    }
     // segmented LED arc, lit up to 'pos' (0..1); the segment at the end fades in smoothly
     void drawLedRing (Graphics& g, juce::Point<float> c, float rr, float thick, float startA, float endA,
                       float pos, int N, Colour colA, Colour colB)
@@ -227,26 +210,28 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     }
 
     // B: bypass
-    addAndMakeVisible (switches[0].button);
     switches[0].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         proc.apvts, "bypass", switches[0].button);
 
     // source: internal synth or sidechain input
-    addAndMakeVisible (switches[1].button);
     switches[1].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         proc.apvts, "synth", switches[1].button);
 
     // mono: internal synth plays lowest-note priority (see PolySaw)
-    addAndMakeVisible (switches[2].button);
     switches[2].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         proc.apvts, "mono", switches[2].button);
 
+    // chorus: Juno-style fixed chorus, on/off only
+    switches[3].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        proc.apvts, "chorus", switches[3].button);
+
     // die Knuepfe selbst bleiben blank (winzig), die Beschriftung sitzt darunter;
     // der Button-Text dient nur der Barrierefreiheit
-    static const char* const swNames[3] = { "BYPASS", "SOURCE", "MONO" };
+    static const char* const swNames[4] = { "BYPASS", "SOURCE", "MONOPHON", "CHORUS" };
     for (size_t i = 0; i < switches.size(); ++i)
     {
         switches[i].button.setButtonText (swNames[i]);
+        addAndMakeVisible (switches[i].button);
         switches[i].label.setText (swNames[i], juce::dontSendNotification);
         switches[i].label.setJustificationType (juce::Justification::centred);
         switches[i].label.setColour (juce::Label::textColourId, ink);
@@ -288,7 +273,7 @@ void TalkerEditor::timerCallback()
     smooth (carr,     proc.meterCarrier.load());
 
     // Beschriftung unter SOURCE zeigt den Zustand (der Knopf selbst ist blank)
-    switches[1].label.setText (switches[1].button.getToggleState() ? "SYNTH" : "INPUT",
+    switches[1].label.setText (switches[1].button.getToggleState() ? "SYNTH" : "SC INPUT",
                                juce::dontSendNotification);
 
     repaint (headerArea);
@@ -303,11 +288,11 @@ void TalkerEditor::resized()
     b.removeFromLeft (wood);
     b.removeFromRight (wood);
 
-    headerArea = b.removeFromTop ((int) (80.f * s));
+    headerArea = b.removeFromTop ((int) (64.f * s));
     keyboard.setBounds (b.removeFromBottom ((int) (80.f * s)).reduced ((int) (10.f * s), (int) (8.f * s)));
     keyboard.setKeyWidth (22.f * s);
 
-    auto grid = b.reduced ((int) (12.f * s), (int) (4.f * s));
+    auto grid = b.reduced ((int) (10.f * s), (int) (2.f * s));
     auto switchRow = grid.removeFromBottom ((int) (32.f * s));
     groove1 = switchRow.getY() - (int) (2.f * s);
 
@@ -315,19 +300,18 @@ void TalkerEditor::resized()
     for (size_t i = 0; i < knobs.size(); ++i)
     {
         auto c = Rectangle<int> (grid.getX() + (int) i * colW, grid.getY(), colW, grid.getHeight())
-                     .reduced ((int) (4.f * s));
+                     .reduced ((int) (3.f * s), (int) (1.f * s));
         auto& k = knobs[i];
-        k.label.setFont (sansBold (11.f * s));
+        k.label.setFont (sansBold (10.5f * s));
         k.label.setColour (juce::Label::textColourId, ink);
-        k.label.setBounds (c.removeFromTop ((int) (20.f * s)));
-        c.removeFromBottom ((int) (16.f * s));   // smaller knobs
-        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, (int) (74.f * s), (int) (18.f * s));
-        k.slider.setBounds (c);
+        k.label.setBounds (c.removeFromTop ((int) (13.f * s)));   // Headline direkt am Regler
+        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, (int) (74.f * s), (int) (16.f * s));
+        k.slider.setBounds (c);   // Value-Textbox unten im Slider: sitzt direkt unterm Dial
     }
 
     // Knuepfe: halbe Hoehe x halbe Breite, blank (Zustand = Silber/#cc0000),
     // Beschriftung als Label direkt darunter
-    const int hw = switchRow.getWidth() / 3;
+    const int hw = switchRow.getWidth() / 4;   // 4 Knuepfe: je 25 % schmaler
     const int bw = (hw - (int) (16.f * s)) / 2;   // halbe Breite
     const int bh = (int) (16.f * s);             // halbe Hoehe
     for (auto& sw : switches)
@@ -396,53 +380,59 @@ void TalkerEditor::paint (Graphics& g)
 
     // header
     const auto h = headerArea.toFloat();
-    const auto titleArea = Rectangle<float> (h.getX() + 22.f * s, h.getY() + 4.f * s, 260.f * s, 50.f * s);
-    outlineText (g, "TAWKR", 44.f * s, ink, titleArea, juce::jmax (1.6f, 2.0f * s));   // Audiowide, nur als Kontur
-    const float lampR = 8.f * s, ly = h.getY() + 24.f * s;
-    const float lx[3] = { h.getRight() - 200.f * s, h.getRight() - 132.f * s, h.getRight() - 64.f * s };
-    drawLamp (g, { lx[0], ly }, lampR, Colour (0xff9be04a), voiced);
-    drawLamp (g, { lx[1], ly }, lampR, Colour (0xffe0412a), unvoiced);
-    drawLamp (g, { lx[2], ly }, lampR, amber, carr > 0.12f ? 1.f : 0.f);
+    const auto titleArea = Rectangle<float> (h.getX() + 22.f * s, h.getY() + 2.f * s, 260.f * s, 60.f * s);
+    outlineText (g, "TAWKR", 42.f * s, ink, titleArea, juce::jmax (1.6f, 2.0f * s));   // Campana, nur als Kontur
 
-    g.setFont (sansBold (8.f * s).withExtraKerningFactor (0.15f));
-    g.setColour (ink.withAlpha (0.85f));
+    // Pegel-Kasten: schwarze Segment-Anzeige; die 3 LEDs als Kaestchen derselben
+    // Anzeige-Familie (VOICED gruen / UNVOICED rot / CARRIER amber)
+    const auto box = Rectangle<float> (h.getRight() - 238.f * s, h.getY() + 6.f * s, 226.f * s, 52.f * s);
+    g.setColour (Colour (0xff0d0a08));
+    g.fillRoundedRectangle (box, 3.f * s);
+    g.setColour (juce::Colours::white.withAlpha (0.13f));
+    g.drawRoundedRectangle (box, 3.f * s, 1.f);
+
+    const float cellW = 62.f * s, cellH = 14.f * s, cellGap = 8.f * s;
+    const float cx0 = box.getX() + 12.f * s;
+    const float cy = box.getY() + 8.f * s;
+    const Colour cellCols[3] = { Colour (0xff9be04a), Colour (0xffe0412a), amber };
+    const float cellLit[3] = { voiced, unvoiced, carr > 0.12f ? 1.f : 0.f };
     const char* names[3] = { "VOICED", "UNVOICED", "CARRIER" };
-    for (int i = 0; i < 3; ++i)
-        g.drawText (names[i], Rectangle<float> (lx[i] - 32.f * s, ly + 12.f * s, 64.f * s, 12.f * s),
-                    juce::Justification::centred, false);
 
-    // voice level bar
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto cell = Rectangle<float> (cx0 + (float) i * (cellW + cellGap), cy, cellW, cellH);
+        g.setColour (Colour (0xff0d0f11));
+        g.fillRoundedRectangle (cell, 2.f * s);
+        g.setColour (Colour (0xff1c1c1a));
+        g.drawRoundedRectangle (cell, 2.f * s, 1.f);
+        for (int j = 0; j < 3; ++j)
+        {
+            const auto seg = Rectangle<float> (cell.getX() + (float) j * (cellW / 3.f) + 1.5f * s,
+                                               cell.getY() + 3.f * s, cellW / 3.f - 3.f * s, cellH - 6.f * s);
+            const bool lit = cellLit[i] * 3.f > (float) j + 0.35f;
+            g.setColour (cellCols[i].withAlpha (lit ? 0.92f : 0.10f));
+            g.fillRoundedRectangle (seg, 1.5f * s);
+            if (lit)
+            {
+                g.setColour (cellCols[i].withAlpha (0.22f));
+                g.fillRoundedRectangle (seg.expanded (1.6f * s), 2.f * s);
+            }
+        }
+        g.setFont (sansBold (7.5f * s).withExtraKerningFactor (0.08f));
+        g.setColour (juce::Colours::white.withAlpha (0.72f));
+        g.drawText (names[i], Rectangle<float> (cell.getX(), cell.getBottom() + 2.f * s, cellW, 10.f * s),
+                    juce::Justification::centred, false);
+    }
+
+    // voice level bar im selben Kasten
     const int segs = 12;
-    const float bx = h.getRight() - 232.f * s, by = h.getY() + 56.f * s, bw = 190.f * s, bh = 8.f * s;
-    const Colour lvlCol1 { 0xffeebf56 };   // Segmentfarben: amber bis rot (kein Gruen mehr)
-    const Colour lvlCol2 { 0xffe8a33d };
+    const float bx = cx0, bw = 3.f * cellW + 2.f * cellGap, by = box.getBottom() - 13.f * s;
     for (int i = 0; i < segs; ++i)
     {
-        const auto seg = Rectangle<float> (bx + (float) i * (bw / segs), by, bw / segs - 2.f * s, bh);
-        const Colour col = i < 7 ? lvlCol1 : (i < 10 ? lvlCol2 : Colour (0xffc9261e));        g.setColour (lvl * (float) segs > (float) i + 0.5f ? col : col.withAlpha (0.14f));
+        const auto seg = Rectangle<float> (bx + (float) i * (bw / segs), by, bw / segs - 2.f * s, 8.f * s);
+        const Colour col = i < 7 ? Colour (0xffeebf56) : (i < 10 ? Colour (0xffe8a33d) : Colour (0xffc9261e));
+        g.setColour (lvl * (float) segs > (float) i + 0.5f ? col : col.withAlpha (0.12f));
         g.fillRoundedRectangle (seg, 1.5f * s);
-    }
-
-    // short hint when something is missing
-    const bool synthOn = switches[1].button.getToggleState();
-    auto* scBus = proc.getBus (true, 1);
-    const bool scOn = scBus != nullptr && scBus->isEnabled();
-    juce::String hint;
-    if (carr < 0.04f)
-    {
-        if (synthOn)  hint = scOn ? "PLAY A KEY - OR SWITCH SOURCE TO INPUT" : "PLAY A KEY";
-        else          hint = scOn ? "NO SOURCE SIGNAL"
-                                  : "ROUTE SYNTH TO SIDESCHAIN + ACTIVATE IT IN THE PLUGIN HEADER";
-    }
-    else if (synthOn)
-        hint = "HEARING THE SYNTH DIRECTLY? MUTE ITS TRACK - SIDESCHAIN ONLY";
-    if (hint.isNotEmpty())
-    {
-        g.setFont (sansBold (8.5f * s).withExtraKerningFactor (0.12f));
-        g.setColour (Colour (0xff7a2f00));
-        g.drawText (hint, Rectangle<float> (face.getX() + 14.f * s, by + 10.f * s,
-                                            face.getWidth() - 28.f * s, 12.f * s),
-                    juce::Justification::centredRight, false);
     }
 
     auto groove = [&] (float y)

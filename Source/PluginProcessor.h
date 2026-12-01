@@ -1,7 +1,10 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <algorithm>
+#include <array>
 #include <atomic>
+#include <cmath>
 #include <vector>
 #include "TalkerCore.h"
 
@@ -13,6 +16,75 @@
 //   Controls    : Voice, Source, Out, Drive, Sat, High knobs;
 //                 B = bypass, SOURCE = synth/input, MONO = mono synth (lowest note)
 //==============================================================================
+namespace talker
+{
+    // Juno-Style-Chorus: eine Delay-Line pro Kanal, Sinus-LFO (fest verdrahtet),
+    // L/R-Phase versetzt fuer Breite, kein Feedback. Nur AN/AUS - der Klang ist fix.
+    class JunoChorus
+    {
+    public:
+        void prepare (double sampleRate)
+        {
+            sr = (float) sampleRate;
+            const int n = juce::jmax (16, (int) std::ceil (sr * 0.06f));   // 60 ms Puffer
+            for (auto& b : buf)
+                b.assign ((size_t) n, 0.f);
+            pos = 0;
+            phase = 0.f;
+            mix = 0.f;
+            on = false;
+        }
+
+        void setOn (bool o) { on = o; }
+
+        void process (float& l, float& r)
+        {
+            const int n = (int) buf[0].size();
+
+            // immer weiterschreiben: die Delay-Lines veralten nie, kein Blip beim Re-Enable
+            buf[0][(size_t) pos] = l;
+            buf[1][(size_t) pos] = r;
+
+            mix += ((on ? 1.f : 0.f) - mix) * ramp;   // Soft-Bypass ~10 ms
+            if (mix > 0.0005f)
+            {
+                phase += juce::MathConstants<float>::twoPi * rate / sr;
+                if (phase >= juce::MathConstants<float>::twoPi)
+                    phase -= juce::MathConstants<float>::twoPi;
+
+                const float dL = (base + depth * std::sin (phase))                * 0.001f * sr;
+                const float dR = (base + depth * std::sin (phase + 1.5707964f))   * 0.001f * sr;
+                const float wl = read (buf[0], pos, dL, n);
+                const float wr = read (buf[1], pos, dR, n);
+                l += mix * 0.5f * (wl - l);
+                r += mix * 0.5f * (wr - r);
+            }
+
+            pos = (pos + 1) % n;
+        }
+
+    private:
+        static float read (const std::vector<float>& b, int p, float d, int n)
+        {
+            const float rp = std::fmod ((float) p - d + (float) n * 8.f, (float) n);
+            const int   i0 = (int) rp;
+            const int   i1 = (i0 + 1) % n;
+            const float f  = rp - (float) i0;
+            return b[(size_t) i0] + f * (b[(size_t) i1] - b[(size_t) i0]);
+        }
+
+        static constexpr float rate  = 0.6f;    // Hz, langsame Juno-Sweep
+        static constexpr float base  = 15.f;    // ms Mittenverzoegerung
+        static constexpr float depth = 4.f;     // ms Modulationstiefe
+        static constexpr float ramp  = 0.0025f; // pro Sample ~10 ms Ein-/Ausblenden
+
+        std::array<std::vector<float>, 2> buf;
+        int   pos = 0;
+        float phase = 0.f, mix = 0.f, sr = 48000.f;
+        bool  on = false;
+    };
+}
+
 class TalkerAudioProcessor : public juce::AudioProcessor
 {
 public:
@@ -54,11 +126,13 @@ private:
 
     talker::Core core;
     talker::PolySaw saw;
+    talker::JunoChorus chorus;   // Juno-Style, fest verdrahtet, nur AN/AUS
     juce::SmoothedValue<float> outGain;
 
     std::atomic<float> *pVoice = nullptr, *pSource = nullptr,
                        *pSynth = nullptr, *pBypass = nullptr, *pOut = nullptr,
-                       *pDrive = nullptr, *pSat = nullptr, *pHigh = nullptr, *pMono = nullptr;
+                       *pDrive = nullptr, *pSat = nullptr, *pHigh = nullptr, *pMono = nullptr,
+                       *pChorus = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TalkerAudioProcessor)
 };

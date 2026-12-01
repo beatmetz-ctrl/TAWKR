@@ -1,27 +1,30 @@
-TAWKR v0.7.5 - ein Sound (Nu Vo), De-Esser entfernt, Audiowide-Font eingebettet
+TAWKR v0.8.0 - ein Sound (Nu Vo), Chorus, Campana/Barlow-Fonts, keine Hinweistexte
 
 Drop-in: diese 5 Dateien in dein Source-Verzeichnis kopieren (ersetzen), plus
-  Source/fonts/Audiowide-Regular.ttf (eingebetteter UI-Font, Google Fonts OFL).
+  Source/fonts/Campana.otf (TAWKR-Titel) und
+  Source/fonts/BarlowSemiCondensed-SemiBold.ttf (alles Uebrige), beide OFL.
   CMakeLists benoetigt juce_add_binary_data(TalkerData ...) + TalkerData-Link.
 
-NEU in 0.7.5
-  - De-Esser komplett entfernt: Parameter "deess"/"deessauto", der rote Ring am
-    HIGH-Regler, die AUTO-Taste und die zugehoerige DSP-Sektion sind raus.
-    Der HIGH-Regler ist jetzt ein normaler Drehregler (trockenes Oberband).
-  - MONO = Lowest-Note-Priority: immer die tiefste gehaltene Note klingt; laesst
-    man die tiefe Taste los, nimmt die naechst-hoehere automatisch ueber.
-    (Vorher: Last-Note-Priority, hoehere Note uebernahm sofort beim Spielen.)
-  - UI-Schrift Audiowide (Google Fonts, OFL) in das Plugin eingebettet - sieht
-    auf jedem Rechner identisch aus, keine Abhaengigkeit mehr von installierten
-    Schriften (frueher "Impact" per Systemname). Titel bleibt Kontur-Style.
-  - "VOCODER"-Text und der "NO VOICE SIGNAL"-Hinweis sind weg.
-  - Die 3 Knuepfe unten (BYPASS/SOURCE/MONO) sind auf halbe Hoehe x halbe Breite
-    geschrumpft, blank (kein Text/Lampe mehr darauf); Beschriftung steht jetzt
-    als Label darunter, SOURCE zeigt SYNTH/INPUT als Zustand.
+NEU in 0.8.0
+  - Fonts: Campana fuer den TAWKR-Titel (weiterhin Outline), Barlow SemiCondensed
+    SemiBold fuer alle Labels/Readouts/LED-Beschriftungen. Audiowide ist raus.
+  - Alle Hinweis-/Hilfetexte entfernt (PLAY A KEY, NO SOURCE SIGNAL, ...). Da
+    steht nichts mehr - und es kommt auch kein Ersatztext.
+  - Chorus: Juno-Style, fest verdrahtet (LFO 0,6 Hz, 15 ms +/- 4 ms, L/R-Phase
+    versetzt, kein Feedback), nur AN/AUS, Default AUS. Sitzt nach dem Core vor
+    dem Out-Gain, klickfreies Ein-/Ausblenden (~10 ms). Parameter-ID: "chorus".
+  - Unten 4 Knuepfe: BYPASS / SOURCE / MONOPHON / CHORUS, je 25 % schmaler als
+    die alten 3. SOURCE zeigt SYNTH / SC INPUT als Zustand.
+  - Header: Pegel-Segmente und die 3 LEDs (VOICED/UNVOICED/CARRIER) liegen in
+    einem schwarzen Kasten im Segment-Anzeige-Look.
+  - Drehregler: Headline und Value-Readout sitzen direkt am Regler, der
+    Leerraum oben/unten ist weg, die Dial-Flaeche ist groesser.
 
-HIGH (6. Regler)
-  Gemeint ist das trockene Oberband (ueber 7 kHz), das wir an der Stimme vorbei
-  durchlassen. 0.5 = Unity, 1.0 = +12 dB, 0 = aus. Parameter-ID: "high".
+MONOPHON = Lowest-Note-Priority: immer die tiefste gehaltene Note klingt; laesst
+man die tiefe Taste los, nimmt die naechst-hoehere automatisch ueber.
+
+HIGH (6. Regler): trockenes Oberband (ueber 7 kHz) an der Stimme vorbei.
+0.5 = Unity, 1.0 = +12 dB, 0 = aus. Parameter-ID: "high".
 
 Fenster: 640x430, skalierbar. Keine Presets.
 

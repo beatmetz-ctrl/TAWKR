@@ -29,6 +29,7 @@ TalkerAudioProcessor::TalkerAudioProcessor()
     pSat     = apvts.getRawParameterValue ("sat");
     pHigh    = apvts.getRawParameterValue ("high");
     pMono      = apvts.getRawParameterValue ("mono");
+    pChorus    = apvts.getRawParameterValue ("chorus");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::createLayout()
@@ -52,6 +53,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "synth", 1 }, "Internal Synth", true));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "bypass", 1 }, "Bypass", false));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "mono", 1 }, "Mono Synth", false));
+    l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "chorus", 1 }, "Chorus", false));
     return l;
 }
 
@@ -70,6 +72,7 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
 {
     core.prepare (sampleRate);
     saw.prepare (sampleRate);
+    chorus.prepare (sampleRate);
     outGain.reset (sampleRate, 0.02);
     outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     setLatencySamples (core.getLatencySamples());
@@ -148,6 +151,12 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         float y0 = 0.f, y1 = 0.f;
         core.process (v, c0, c1, y0, y1);
         if (bypassed) { y0 = v; y1 = v; }   // pedal bypass: dry voice through
+
+        // Juno-Style-Chorus nach dem Core, vor dem Out-Gain; fest verdrahtet,
+        // nur AN/AUS. Soft-Bypass blendet den Wet-Anteil in ~10 ms ein/aus.
+        // Bypass (B) = trocken: dann schaltet der Chorus sich selbst ab.
+        chorus.setOn (! bypassed && pChorus->load() > 0.5f);
+        chorus.process (y0, y1);
 
         const float g = outGain.getNextValue();
         if (numOut > 1)

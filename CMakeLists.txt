@@ -1,5 +1,5 @@
 ﻿cmake_minimum_required(VERSION 3.22)
-project(TalkerLPC VERSION 0.7.5)
+project(TalkerLPC VERSION 0.8.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,9 +23,11 @@ juce_add_plugin(TalkerLPC
     NEEDS_MIDI_OUTPUT FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
-# Audiowide (Google Fonts, OFL): eingebettet, damit die UI auf jedem Rechner
+# Fonts (Google Fonts, OFL): Campana fuer den TAWKR-Titel, Barlow SemiCondensed
+# SemiBold fuer alles Uebrige - eingebettet, damit die UI auf jedem Rechner
 # identisch aussieht (keine Abhaengigkeit von installierten Schriften mehr)
-juce_add_binary_data(TalkerData SOURCES Source/fonts/Audiowide-Regular.ttf)
+juce_add_binary_data(TalkerData SOURCES Source/fonts/Campana.otf
+                                  Source/fonts/BarlowSemiCondensed-SemiBold.ttf)
 
 target_sources(TalkerLPC PRIVATE
     Source/TalkerCore.h
@@ -35,8 +37,8 @@ target_sources(TalkerLPC PRIVATE
     Source/PluginEditor.h)
 
 target_compile_definitions(TalkerLPC PUBLIC
-    JucePlugin_VersionString=\"0.7.5\"
-    JucePlugin_VersionCode=0x070500
+    JucePlugin_VersionString=\"0.8.0\"
+    JucePlugin_VersionCode=0x080000
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
