@@ -354,24 +354,11 @@ public:
             hfFc = fc; hfSr = hostSr;
             dHp[0].highpass (hostSr, fc, 0.5412); dHp[1].highpass (hostSr, fc, 1.3066);
         }
-        deLook = std::max (1, (int) std::lround (kDeEssLook * hostSr));
-        const int n = std::max (1, getLatencySamples() + 1 - deLook);
+        // dry high band delayed so it lands exactly on top of the vocoded body
+        // (the de-esser's 2 ms lookahead used to sit in front of this delay)
+        const int n = std::max (1, getLatencySamples() + 1);
         if ((int) dBuf.size() != n) { dBuf.assign ((size_t) n, 0.f); dPos = 0; }
-        if ((int) deBuf.size() != deLook) { deBuf.assign ((size_t) deLook, 0.f); dePos = 0; }
-        deAtk = coefFor (0.0004, hostSr); deRel = coefFor (0.045, hostSr);
-        deGAtk = coefFor (0.0004, hostSr); deGRel = coefFor (0.060, hostSr);
-        bAtk = coefFor (0.005, hostSr); bRel = coefFor (0.250, hostSr);
     }
-
-    // 0 = off. Pulls the dry high band down when it gets loud (threshold falls from about
-    // -32 dBFS at the lowest setting to -50 dBFS at 1.0; gentle 6:1) - s, k and t lose their
-    // spit, not their air.
-    void setDeEss (float amount) { deAmt = std::min (1.f, std::max (0.f, amount)); }
-
-    // AUTO: the threshold follows the level of the voice (about DE_AUTO_OFFSET dB under the running speech
-    // level), so it works at any input gain and the amount knob is not needed.
-    void setDeEssAuto (bool on) { deAuto = on; }
-    float deEssReductionDb() const noexcept { return deRed; }   // for the UI ring
 
     // meters (updated every analysis hop)
     float meterLevel() const noexcept    { return mLevel; }
@@ -453,33 +440,7 @@ public:
         }
         if (hfAmt > 0.f && ! dBuf.empty())
         {
-            float hf = dHp[1].process (dHp[0].process (rawVoice));
-            {   // running speech level (broadband, before any processing) for the AUTO threshold
-                const float ab = std::fabs (rawVoice);
-                bEnv += (ab - bEnv) * (ab > bEnv ? bAtk : bRel);
-            }
-            if ((deAmt > 0.001f || deAuto) && ! deBuf.empty())
-            {
-                const float a = std::fabs (hf);
-                deEnv += (a - deEnv) * (a > deEnv ? deAtk : deRel);
-                const float thrDb = deAuto ? std::max (-62.0f, 20.0f * std::log10 (bEnv + 1e-9f) - DE_AUTO_OFFSET)
-                                           : -32.0f - 18.0f * deAmt;   // softer: later threshold
-                const float over  = 20.0f * std::log10 (deEnv + 1e-9f) - thrDb;
-                float red   = std::max (0.f, over) * (1.0f - 1.0f / 6.0f);   // gentle 6:1 instead of 8:1
-                if (deAuto) red = std::min (red, 7.0f);   // AUTO never ducks more than 7 dB
-                deRed += (red - deRed) * (red > deRed ? deGAtk : deGRel);
-                const float held = deBuf[(size_t) dePos];
-                deBuf[(size_t) dePos] = hf;
-                dePos = dePos + 1 == (int) deBuf.size() ? 0 : dePos + 1;
-                hf = held * std::pow (10.0f, -deRed / 20.0f);
-            }
-            else if (! deBuf.empty())
-            {   // keep the line running so switching the de-esser on later does not click
-                const float held = deBuf[(size_t) dePos];
-                deBuf[(size_t) dePos] = hf;
-                dePos = dePos + 1 == (int) deBuf.size() ? 0 : dePos + 1;
-                hf = held; deRed += (0.f - deRed) * deGRel; deEnv = 0.f;
-            }
+            const float hf = dHp[1].process (dHp[0].process (rawVoice));
             const float d = dBuf[(size_t) dPos];
             dBuf[(size_t) dPos] = hf;
             dPos = dPos + 1 == (int) dBuf.size() ? 0 : dPos + 1;
@@ -496,13 +457,6 @@ private:
     int dPos = 0;
     float hfAmt = 0.f, sibKeep = 1.f, hfFc = 0.f;
     double hfSr = 0.0;
-    // de-esser on the dry high band: detector sees the band now, the gain is applied to a copy
-    // delayed by kDeEssLook, so the first millisecond of an s/k/t burst is already ducked
-    bool deAuto = false; float bEnv = 0.f, bAtk = 0.1f, bRel = 0.001f;
-    float deAmt = 0.f, deEnv = 0.f, deRed = 0.f, deAtk = 0.1f, deRel = 0.001f, deGAtk = 0.1f, deGRel = 0.001f;
-    std::vector<float> deBuf; int dePos = 0, deLook = 0;
-    static constexpr double kDeEssLook = 0.002;
-    static constexpr float DE_AUTO_OFFSET = 27.0f;
     struct Chan
     {
         Biquad lpC[2], lpO[3], peak, midPeak, shelf, sibHp, sibLp;
@@ -788,29 +742,21 @@ public:
         clock = 0;
     }
 
-    // MONO: single voice, last-note priority (every other voice is silenced);
-    // OFF (default): 6-voice polyphony. Only acts when the state actually
-    // changes - processBlock calls this every callback and a blind reset
-    // would kill the held note right after every note-on (silence bug 0.7.3).
-    void setMono (bool m) { if (m == mono) return; mono = m; if (m) for (auto& v : voices) { v.held = false; v.note = -1; } }
+    // MONO: always the lowest held note sounds (lowest-note priority); higher
+    // keys stay held and take over the moment the lower key is released.
+    // OFF (default): 6-voice polyphony. processBlock calls this every callback,
+    // so it must not reset any voices (silence bug 0.7.3).
+    void setMono (bool m) { if (m == mono) return; mono = m; }
 
     void noteOn (int note)
     {
         Voice* t = nullptr;
         for (auto& v : voices) if (v.note == note) { t = &v; break; }
-        if (mono)
+        if (t == nullptr) for (auto& v : voices) if (! v.held && v.env < 0.001f) { t = &v; break; }
+        if (t == nullptr)
         {
-            if (t == nullptr) t = &voices[0];
-            for (auto& v : voices) if (&v != t) { v.held = false; v.env = 0.f; v.note = -1; }
-        }
-        else
-        {
-            if (t == nullptr) for (auto& v : voices) if (! v.held && v.env < 0.001f) { t = &v; break; }
-            if (t == nullptr)
-            {
-                t = &voices[0];
-                for (auto& v : voices) if (v.age < t->age) t = &v;   // steal the oldest
-            }
+            t = &voices[0];
+            for (auto& v : voices) if (v.age < t->age) t = &v;   // steal the oldest
         }
         t->note = note; t->held = true; t->age = ++clock;
         t->p1 = t->p2 = 0.0;
@@ -828,10 +774,16 @@ public:
     void next (float& l, float& r) noexcept
     {
         double sl = 0.0, sr_ = 0.0;
+        int low = 127;
+        if (mono)
+            for (auto& v : voices)
+                if (v.held && v.note < low) low = v.note;
         for (auto& v : voices)
         {
-            v.env += ((v.held ? 1.f : 0.f) - v.env) * (v.held ? atk : rel);
+            const bool on = v.held && (! mono || v.note == low);
+            v.env += ((on ? 1.f : 0.f) - v.env) * (on ? atk : rel);
             if (v.env < 1e-5f && ! v.held) { v.env = 0.f; v.note = -1; continue; }
+            if (v.env < 1e-5f && ! on) { v.env = 0.f; continue; }   // mono: held, but a lower key wins
 
             const double f1 = 440.0 * std::exp2 (((double) v.note + (double) bend - 69.0) / 12.0);
             const double f2 = f1 * 1.004;                       // ~7 cent detune

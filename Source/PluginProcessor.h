@@ -10,8 +10,8 @@
 //   Main input  : VOICE (mic / vocal track)
 //   Source      : internal synth (keys) or the optional sidechain input
 //   Sound       : single Nu Vo program (LPC; hidden voice compressor in the core)
-//   Controls    : Voice, Source, Out, Drive, Sat, High (+ De-Ess ring) knobs;
-//                 B = bypass, SOURCE = synth/input, AUTO = de-esser auto, MONO = mono synth
+//   Controls    : Voice, Source, Out, Drive, Sat, High knobs;
+//                 B = bypass, SOURCE = synth/input, MONO = mono synth (lowest note)
 //==============================================================================
 class TalkerAudioProcessor : public juce::AudioProcessor
 {
@@ -46,7 +46,7 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     juce::MidiKeyboardState keyboardState;   // on-screen keyboard
-    std::atomic<float> meterLevel { 0.f }, meterVoiced { 0.f }, meterUnvoiced { 0.f }, meterCarrier { 0.f }, meterDeEss { 0.f };
+    std::atomic<float> meterLevel { 0.f }, meterVoiced { 0.f }, meterUnvoiced { 0.f }, meterCarrier { 0.f };
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -58,8 +58,7 @@ private:
 
     std::atomic<float> *pVoice = nullptr, *pSource = nullptr,
                        *pSynth = nullptr, *pBypass = nullptr, *pOut = nullptr,
-                       *pDrive = nullptr, *pSat = nullptr, *pHigh = nullptr, *pDeEss = nullptr,
-                       *pDeEssAuto = nullptr, *pMono = nullptr;
+                       *pDrive = nullptr, *pSat = nullptr, *pHigh = nullptr, *pMono = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TalkerAudioProcessor)
 };

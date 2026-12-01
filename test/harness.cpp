@@ -223,6 +223,24 @@ int main(int argc,char**argv){
       printf ("sibilance: /a/ hi-mid %.1f dB, /s/ hi-mid %.1f dB, /s/ mid %.1f dB"
               " (want: /a/ hi-mid << 0, /s/ hi-mid a few dB below vowel mids)\n",
               aHi - aMid, sHi - aMid, sMid - aMid); }
+    // MONO = lowest-note priority: holding C3+C4 must sound C3 only; releasing
+    // C3 must bring C4 back (last-note priority would do the opposite)
+    { PolySaw s; s.prepare (sr); s.setMono (true);
+      s.noteOn (48); s.noteOn (60);
+      const int n = (int) (0.2 * sr);
+      std::vector<float> A ((size_t) n), B ((size_t) n);
+      for (int i = 0; i < n; ++i) { float l, r; s.next (l, r); A[(size_t) i] = l; }
+      s.noteOff (48);
+      for (int i = 0; i < n; ++i) { float l, r; s.next (l, r); B[(size_t) i] = l; }
+      Biquad p130, p261;
+      p130.bandpass (sr, 130.81, 10.0); p261.bandpass (sr, 261.63, 10.0);
+      auto band = [&] (std::vector<float>& x, Biquad& bp) {
+        bp.reset(); double e = 0;
+        for (float v : x) { float y = bp.process (v); e += (double) y * y; }
+        return 10.0 * std::log10 (e / (double) x.size() + 1e-20); };
+      printf ("mono lowest-note: C3+C4 held -> C3 %.1f dB, C4 %.1f dB (want C3 >> C4);"
+              " C3 released -> C4 %.1f dB (want back up)\n",
+              band (A, p130), band (A, p261), band (B, p261)); }
     // interpolation: old (uploaded) ordering vs corrected, 1 kHz sine at 16 kHz -> 48 kHz
   { double isr=16000,hsr=48000;int D=3;std::vector<double> xs(2000);for(int i=0;i<2000;i++)xs[i]=sin(2*M_PI*1000*i/isr);
     double eo=0,en=0,ref=0;int cnt=0;

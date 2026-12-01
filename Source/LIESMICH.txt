@@ -1,30 +1,27 @@
-TAWKR v0.7.4 - ein Sound (Nu Vo), HIGH/DE-ESS-Regler, MONO gefixt
+TAWKR v0.7.5 - ein Sound (Nu Vo), De-Esser entfernt, Audiowide-Font eingebettet
 
-Drop-in: diese 5 Dateien in dein Source-Verzeichnis kopieren (ersetzen), CMake unveraendert:
-  TalkerCore.h, PluginProcessor.h, PluginProcessor.cpp, PluginEditor.h, PluginEditor.cpp
+Drop-in: diese 5 Dateien in dein Source-Verzeichnis kopieren (ersetzen), plus
+  Source/fonts/Audiowide-Regular.ttf (eingebetteter UI-Font, Google Fonts OFL).
+  CMakeLists benoetigt juce_add_binary_data(TalkerData ...) + TalkerData-Link.
 
-NEU in 0.7.4
-  - Nur noch ein Sound: der A-Button (Programmwechsel) und die Talk-Box-Variante sind raus.
-    Unten: BYPASS (B), SOURCE, MONO.
-  - MONO gefixt (0.7.3 tat MONO gar nichts mehr: der Reset lief in jedem Audio-Block).
-  - HIGH-Regler: Max-Stellung ist jetzt +12 dB (vorher +6 dB). 0.5 bleibt Unity.
-  - Buttons: gebuerstetes Silber, aktiv rot (#cc0000). Reglerkoerper Graphit statt gruener Bakelit,
-    DE-ESS-Ring rot. Gruen leuchtet nur noch die VOICED-Lampe. Presets sind entfernt.
+NEU in 0.7.5
+  - De-Esser komplett entfernt: Parameter "deess"/"deessauto", der rote Ring am
+    HIGH-Regler, die AUTO-Taste und die zugehoerige DSP-Sektion sind raus.
+    Der HIGH-Regler ist jetzt ein normaler Drehregler (trockenes Oberband).
+  - MONO = Lowest-Note-Priority: immer die tiefste gehaltene Note klingt; laesst
+    man die tiefe Taste los, nimmt die naechst-hoehere automatisch ueber.
+    (Vorher: Last-Note-Priority, hoehere Note uebernahm sofort beim Spielen.)
+  - UI-Schrift Audiowide (Google Fonts, OFL) in das Plugin eingebettet - sieht
+    auf jedem Rechner identisch aus, keine Abhaengigkeit mehr von installierten
+    Schriften (frueher "Impact" per Systemname). Titel bleibt Kontur-Style.
+  - "VOCODER"-Text und der "NO VOICE SIGNAL"-Hinweis sind weg.
+  - Die 3 Knuepfe unten (BYPASS/SOURCE/MONO) sind auf halbe Hoehe x halbe Breite
+    geschrumpft, blank (kein Text/Lampe mehr darauf); Beschriftung steht jetzt
+    als Label darunter, SOURCE zeigt SYNTH/INPUT als Zustand.
 
-HIGH + DE-ESS (6. Regler mit Ring)
-  Gemeint ist das trockene Oberband (ueber 7 kHz), das wir an der Stimme vorbei durchlassen.
-  Innerer Knopf HIGH (amber): wie viel davon beigemischt wird. 0.5 = Unity, 1.0 = +12 dB, 0 = aus.
-  Aeusserer Ring DE-ESS (rot): wie stark dieses Oberband bei lauten s/k/t heruntergezogen wird.
-    0 = aus. Schwelle faellt von ca. -32 dBFS (wenig) bis -50 dBFS (voll), Verhaeltnis 6:1,
-    Detektor schaut 2 ms voraus, damit schon der Anfang des Bursts gedaempft wird.
-  AUTO-Taste (kleines Viereck unter dem Regler, Parameter "deessauto", Default aus):
-    aus  = Ring manuell, unabhaengig von HIGH (wie oben).
-    an   = Automatik: Schwelle folgt dem laufenden Sprachpegel (27 dB darunter, 6:1, nie mehr
-           als 7 dB Absenkung), funktioniert also bei jedem Eingangspegel. Der Ring ist dann
-           nicht ziehbar und zeigt live, wie stark gerade abgesenkt wird.
-    Die Automatik arbeitet vor dem HIGH-Regler; beide beeinflussen sich nicht.
-  Bedienung: Knopf ziehen = HIGH, Ring ziehen = DE-ESS (zaehlt, wo du klickst). Shift = fein,
-  Doppelklick = Default, Mausrad geht auch. Darunter stehen beide Werte.
-  Parameter-IDs: "high" (0.5 = Unity), "deess" (Default 0), "mono" (Default aus).
+HIGH (6. Regler)
+  Gemeint ist das trockene Oberband (ueber 7 kHz), das wir an der Stimme vorbei
+  durchlassen. 0.5 = Unity, 1.0 = +12 dB, 0 = aus. Parameter-ID: "high".
 
-Fenster: 640x430, skalierbar. Keine Presets mehr.
+Fenster: 640x430, skalierbar. Keine Presets.
+

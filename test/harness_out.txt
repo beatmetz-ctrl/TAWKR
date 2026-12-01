@@ -22,4 +22,5 @@ voicegate: floor in -54.0 dB, floor out -83.9 dB, delta 29.9 dB (want > 25)
 carrier shape: drive+sat extreme -> out -34.7 dB, nan 0 (want finite, audible)
 LPC staleness: formant-flip lag 679 samples = 14.1 ms (corr 0.910) -> carrier align 13.5 ms
 sibilance: /a/ hi-mid -21.5 dB, /s/ hi-mid -14.1 dB, /s/ mid -28.8 dB (want: /a/ hi-mid << 0, /s/ hi-mid a few dB below vowel mids)
+mono lowest-note: C3+C4 held -> C3 -18.5 dB, C4 -24.3 dB (want C3 >> C4); C3 released -> C4 -18.4 dB (want back up)
 interpolation error (1 kHz sine): uploaded order -23.4 dB, corrected -62.9 dB

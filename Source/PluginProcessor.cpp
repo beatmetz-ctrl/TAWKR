@@ -28,8 +28,6 @@ TalkerAudioProcessor::TalkerAudioProcessor()
     pDrive   = apvts.getRawParameterValue ("drive");
     pSat     = apvts.getRawParameterValue ("sat");
     pHigh    = apvts.getRawParameterValue ("high");
-    pDeEss   = apvts.getRawParameterValue ("deess");
-    pDeEssAuto = apvts.getRawParameterValue ("deessauto");
     pMono      = apvts.getRawParameterValue ("mono");
 }
 
@@ -51,9 +49,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
                juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.3f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "high", 1 }, "High",
                juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.5f));   // 0.5 = dry top end at unity
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "deess", 1 }, "De-Ess",
-               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.f));
-    l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "deessauto", 1 }, "De-Ess Auto", false));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "synth", 1 }, "Internal Synth", true));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "bypass", 1 }, "Bypass", false));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "mono", 1 }, "Mono Synth", false));
@@ -103,8 +98,6 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // synthetic sibilance noise only 30%.  HIGH knob: 0.5 = dry top end at unity,
     // 1.0 = +12 dB (4x), 0.25 = fully faded out.
     core.setHfPass (7000.f, 4.0f * pHigh->load(), 0.3f);
-    core.setDeEss (pDeEss->load());
-    core.setDeEssAuto (pDeEssAuto->load() > 0.5f);
     const bool useSynth = pSynth->load() > 0.5f;
     const bool bypassed = pBypass->load() > 0.5f;
     const float vGain = 2.f * pVoice->load();
@@ -174,7 +167,6 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     meterLevel.store    (core.meterLevel(),    std::memory_order_relaxed);
     meterVoiced.store   (core.meterVoiced(),   std::memory_order_relaxed);
     meterUnvoiced.store (core.meterUnvoiced(), std::memory_order_relaxed);
-    meterDeEss.store    (juce::jlimit (0.f, 1.f, core.deEssReductionDb() / 12.0f), std::memory_order_relaxed);
     meterCarrier.store  (juce::jlimit (0.f, 1.f, (20.f * std::log10 (cPeak + 1e-6f) + 80.f) / 80.f),
                          std::memory_order_relaxed);
 }

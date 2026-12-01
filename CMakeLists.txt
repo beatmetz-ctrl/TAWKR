@@ -1,5 +1,5 @@
 ﻿cmake_minimum_required(VERSION 3.22)
-project(TalkerLPC VERSION 0.7.4)
+project(TalkerLPC VERSION 0.7.5)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,6 +23,10 @@ juce_add_plugin(TalkerLPC
     NEEDS_MIDI_OUTPUT FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
+# Audiowide (Google Fonts, OFL): eingebettet, damit die UI auf jedem Rechner
+# identisch aussieht (keine Abhaengigkeit von installierten Schriften mehr)
+juce_add_binary_data(TalkerData SOURCES Source/fonts/Audiowide-Regular.ttf)
+
 target_sources(TalkerLPC PRIVATE
     Source/TalkerCore.h
     Source/PluginProcessor.cpp
@@ -31,8 +35,8 @@ target_sources(TalkerLPC PRIVATE
     Source/PluginEditor.h)
 
 target_compile_definitions(TalkerLPC PUBLIC
-    JucePlugin_VersionString=\"0.7.4\"
-    JucePlugin_VersionCode=0x070400
+    JucePlugin_VersionString=\"0.7.5\"
+    JucePlugin_VersionCode=0x070500
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
@@ -40,6 +44,7 @@ target_compile_definitions(TalkerLPC PUBLIC
 target_link_libraries(TalkerLPC
     PRIVATE
         juce::juce_audio_utils
+        TalkerData
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags

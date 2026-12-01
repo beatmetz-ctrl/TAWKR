@@ -21,43 +21,6 @@ public:
                            bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
 };
 
-
-// Knob with two controls: drag the knob for HIGH (how much dry top end is mixed in) or the
-// outer ring for DE-ESS (how hard that dry top end is held down). Both show LED rings.
-class DualKnob : public juce::Component
-{
-public:
-    DualKnob (juce::AudioProcessorValueTreeState& apvts, const juce::String& innerId, const juce::String& outerId);
-
-    void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseMove (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
-
-    // AUTO: the outer ring turns into a live gain-reduction display and cannot be dragged
-    void setAuto (bool on, float reduction01) { if (on != autoMode || std::abs (reduction01 - reduction) > 0.01f) { autoMode = on; reduction = reduction01; repaint(); } }
-
-private:
-    int regionAt (juce::Point<int>) const;        // 1 = inner knob, 2 = outer ring
-    juce::Rectangle<float> dialArea() const;
-
-    juce::RangedAudioParameter* innerParam = nullptr;
-    juce::RangedAudioParameter* outerParam = nullptr;
-    juce::ParameterAttachment innerAtt, outerAtt;
-    float inner = 0.f, outer = 0.f;               // 0..1
-    int active = 0, hover = 0;
-    bool autoMode = false;
-    float reduction = 0.f;
-    float dragStart = 0.f;
-    int dragY0 = 0;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DualKnob)
-};
-
 class TalkerEditor : public juce::AudioProcessorEditor,
                      private juce::Timer
 {
@@ -83,16 +46,12 @@ private:
 
     struct Switch
     {
-        juce::ToggleButton button;
+        juce::ToggleButton button;   // tiny blank knurl: state = silver / #cc0000
+        juce::Label label;           // caption lives UNDER the switch, not on it
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> att;
     };
 
-    std::array<Knob, 5> knobs;       // voice, source, out, drive, sat
-    std::unique_ptr<DualKnob> highKnob;   // inner knob = HIGH (dry top end), outer LED ring = DE-ESS
-    juce::Label highLabel;
-    juce::ToggleButton autoButton { "AUTO" };
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> autoAtt;
-    juce::Label autoLabel;                      // "AUTO" text beside the small square button
+    std::array<Knob, 6> knobs;       // voice, source, out, drive, sat, high
     std::array<Switch, 3> switches;  // [0] bypass (B), [1] synth source, [2] mono
     juce::MidiKeyboardComponent keyboard;
 

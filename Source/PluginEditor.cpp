@@ -1,4 +1,5 @@
 ﻿#include "PluginEditor.h"
+#include "BinaryData.h"   // Audiowide-Regular.ttf (juce_add_binary_data: TalkerData)
 #include <cmath>
 
 using juce::Colour;
@@ -16,17 +17,27 @@ namespace
     const Colour sideCol2 { 0xffe5d894 };
     const Colour grainCol { 0xff8a6b34 };  // Maserung
 
-    juce::Font sansBold (float h)
+    // Audiowide (eingebettet per juce_add_binary_data): identische Darstellung auf
+    // jedem Rechner, unabhaengig von installierten Schriften. Ein Gewicht - die
+    // "Fettschrift" steckt im Font selbst, Kerning macht den Rest.
+    juce::Typeface::Ptr uiTypeface()
     {
-        return juce::Font (juce::FontOptions ("Tahoma", h, juce::Font::bold));
+        static auto tf = juce::Typeface::createSystemTypefaceFor (
+            BinaryData::AudiowideRegular_ttf, BinaryData::AudiowideRegular_ttfSize);
+        return tf;
     }
 
-    // Impact nur als Outline: Text als Pfad, gezeichnet wird nur die Kontur (kein Fill)
+    juce::Font sansBold (float h)
+    {
+        return juce::Font (juce::FontOptions (uiTypeface()).withHeight (h));
+    }
+
+    // Titel nur als Outline: Text als Pfad, gezeichnet wird nur die Kontur (kein Fill)
     void outlineText (Graphics& g, const juce::String& text, float height, Colour col,
                       juce::Rectangle<float> area, float strokeW)
     {
         juce::GlyphArrangement ga;
-        ga.addLineOfText (juce::Font (juce::FontOptions ("Impact", height, juce::Font::plain)), text,
+        ga.addLineOfText (sansBold (height), text,
                           area.getX(), area.getCentreY() + height * 0.36f);
         juce::Path p;
         ga.createPath (p);
@@ -178,154 +189,12 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
 
 void RetroLookAndFeel::drawToggleButton (Graphics& g, juce::ToggleButton& b, bool highlighted, bool)
 {
-    const auto r = b.getLocalBounds().toFloat().reduced (2.f);
-    const bool on = b.getToggleState();
-
-    if (b.getName() == "auto")
-    {   // small square press-switch, no text (the "AUTO" label sits beside it)
-        drawBrushedFace (g, r, on, highlighted);
-        drawLamp (g, { r.getCentreX(), r.getY() + r.getHeight() * 0.27f },
-                  r.getHeight() * 0.14f, Colour (0xffcc0000), on ? 1.f : 0.12f);
-        return;
-    }
-
-    drawBrushedFace (g, r, on, highlighted);
-
-    drawLamp (g, { r.getX() + r.getHeight() * 0.6f, r.getCentreY() }, r.getHeight() * 0.2f,
-              Colour (0xffcc0000), on ? 1.f : 0.12f);
-
-    g.setColour (on ? cream : ink);
-    g.setFont (sansBold (r.getHeight() * 0.36f).withExtraKerningFactor (0.08f));
-    g.drawText (b.getButtonText(), r.withTrimmedLeft (r.getHeight() * 1.15f),
-                juce::Justification::centredLeft, false);
+    // winziger blanker Knopf: kein Text, keine Lampe - die Beschriftung sitzt
+    // als Label darunter, der Zustand zeigt sich nur Silber -> #cc0000
+    drawBrushedFace (g, b.getLocalBounds().toFloat().reduced (2.f), b.getToggleState(), highlighted);
 }
 
 //==============================================================================
-DualKnob::DualKnob (juce::AudioProcessorValueTreeState& apvts, const juce::String& innerId, const juce::String& outerId)
-    : innerParam (apvts.getParameter (innerId)), outerParam (apvts.getParameter (outerId)),
-      innerAtt (*innerParam, [this] (float v) { inner = innerParam->convertTo0to1 (v); repaint(); }, nullptr),
-      outerAtt (*outerParam, [this] (float v) { outer = outerParam->convertTo0to1 (v); repaint(); }, nullptr)
-{
-    setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
-    innerAtt.sendInitialUpdate();
-    outerAtt.sendInitialUpdate();
-}
-
-juce::Rectangle<float> DualKnob::dialArea() const
-{
-    auto r = getLocalBounds().toFloat();
-    r.removeFromBottom (r.getWidth() * 0.20f);           // value read-out underneath (same row height as the knob text boxes)
-    const float size = juce::jmin (r.getWidth(), r.getHeight());
-    return Rectangle<float> (size, size).withCentre (r.getCentre());
-}
-
-int DualKnob::regionAt (juce::Point<int> p) const
-{
-    const auto d = dialArea();
-    const float dist = p.toFloat().getDistanceFrom (d.getCentre()) / (d.getWidth() * 0.5f);
-    return dist > 0.80f ? 2 : 1;
-}
-
-void DualKnob::paint (Graphics& g)
-{
-    const auto d = dialArea();
-    const auto c = d.getCentre();
-    const float R = d.getWidth() * 0.5f;
-    const float sA = juce::degreesToRadians (225.f), eA = juce::degreesToRadians (495.f);
-
-    // outer ring: DE-ESS (red family, matching the #cc0000 accent of the buttons)
-    drawLedRing (g, c, R * 0.90f, R * 0.075f, sA, eA, autoMode ? reduction : outer, 24, Colour (0xffff4040), Colour (0xff660606));
-    // inner ring: HIGH
-    drawLedRing (g, c, R * 0.66f, R * 0.075f, sA, eA, inner, 17, amber, orange);
-
-    const float knobR = R * 0.46f;
-    g.setColour (juce::Colours::black.withAlpha (0.45f));
-    g.fillEllipse (Rectangle<float> (knobR * 2.15f, knobR * 2.15f).withCentre ({ c.x, c.y + R * 0.03f }));
-    g.setGradientFill (juce::ColourGradient (Colour (0xff565a5c), c.x, c.y - knobR, Colour (0xff131415), c.x, c.y + knobR, false));
-    g.fillEllipse (Rectangle<float> (knobR * 2.f, knobR * 2.f).withCentre (c));
-    const float capR = knobR * 0.90f;
-    g.setGradientFill (juce::ColourGradient (Colour (0xff3e4245), c.x - capR * 0.4f, c.y - capR,
-                                             Colour (0xff0a0b0c), c.x + capR * 0.3f, c.y + capR, true));
-    g.fillEllipse (Rectangle<float> (capR * 2.f, capR * 2.f).withCentre (c));
-    g.setColour (juce::Colours::white.withAlpha (0.10f));
-    g.fillEllipse (Rectangle<float> (capR * 1.1f, capR * 0.7f).withCentre ({ c.x - capR * 0.3f, c.y - capR * 0.5f }));
-
-    const float a = sA + inner * (eA - sA);
-    juce::Path p;
-    p.startNewSubPath (c.x + std::sin (a) * capR * 0.22f, c.y - std::cos (a) * capR * 0.22f);
-    p.lineTo          (c.x + std::sin (a) * capR * 0.92f, c.y - std::cos (a) * capR * 0.92f);
-    g.setColour (cream);
-    g.strokePath (p, juce::PathStrokeType (juce::jmax (2.0f, R * 0.05f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-    // read-out: both values, the one being touched is highlighted
-    const int which = active != 0 ? active : hover;
-    auto txt = getLocalBounds().toFloat().removeFromBottom (getWidth() * 0.20f);
-    g.setFont (sansBold (txt.getHeight() * 0.62f).withExtraKerningFactor (0.06f));
-    g.setColour (which == 1 ? ink : ink.withAlpha (0.65f));
-    juce::String highTxt = "HIGH OFF";                     // High: 0.5 = unity, 1.0 = +12 dB
-    if (inner >= 0.005f)
-    {
-        const float db = 20.f * std::log10 (4.f * inner);
-        highTxt = "HIGH " + (db >= 0.f ? juce::String ("+") : juce::String ("")) + juce::String (db, 1) + "dB";
-    }
-    g.drawText (highTxt, txt.removeFromLeft (txt.getWidth() * 0.5f),
-                juce::Justification::centred, false);
-    g.setColour (which == 2 ? ink : ink.withAlpha (0.65f));
-    g.drawText (autoMode ? juce::String ("DS AUTO") : "DS " + juce::String (juce::roundToInt (outer * 100.f)), txt,
-                juce::Justification::centred, false);
-}
-
-void DualKnob::mouseMove (const juce::MouseEvent& e)
-{
-    const int r = regionAt (e.getPosition());
-    if (r != hover) { hover = r; repaint(); }
-}
-
-void DualKnob::mouseExit (const juce::MouseEvent&) { hover = 0; repaint(); }
-
-void DualKnob::mouseDown (const juce::MouseEvent& e)
-{
-    active = regionAt (e.getPosition());
-    if (active == 2 && autoMode) { active = 0; return; }   // ring is a meter in AUTO
-    dragStart = active == 1 ? inner : outer;
-    dragY0 = e.y;
-    (active == 1 ? innerAtt : outerAtt).beginGesture();
-    repaint();
-}
-
-void DualKnob::mouseDrag (const juce::MouseEvent& e)
-{
-    if (active == 0) return;
-    const float speed = e.mods.isShiftDown() ? 0.2f : 1.0f;
-    const float v = juce::jlimit (0.f, 1.f, dragStart + (float) (dragY0 - e.y) / 160.f * speed);
-    auto* prm = active == 1 ? innerParam : outerParam;
-    (active == 1 ? innerAtt : outerAtt).setValueAsPartOfGesture (prm->convertFrom0to1 (v));
-}
-
-void DualKnob::mouseUp (const juce::MouseEvent&)
-{
-    if (active != 0) (active == 1 ? innerAtt : outerAtt).endGesture();
-    active = 0;
-    repaint();
-}
-
-void DualKnob::mouseDoubleClick (const juce::MouseEvent& e)
-{
-    const bool in = regionAt (e.getPosition()) == 1;
-    if (! in && autoMode) return;
-    auto* prm = in ? innerParam : outerParam;
-    (in ? innerAtt : outerAtt).setValueAsCompleteGesture (prm->convertFrom0to1 (prm->getDefaultValue()));
-}
-
-void DualKnob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
-{
-    const bool in = regionAt (e.getPosition()) == 1;
-    if (! in && autoMode) return;
-    auto* prm = in ? innerParam : outerParam;
-    const float v = juce::jlimit (0.f, 1.f, prm->getValue() + w.deltaY * 0.15f);
-    (in ? innerAtt : outerAtt).setValueAsCompleteGesture (prm->convertFrom0to1 (v));
-}
-
 //==============================================================================
 TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
@@ -335,7 +204,7 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
 
     struct Def { const char* id; const char* name; };
     static const Def defs[] = { { "voice", "VOICE" }, { "source", "SOURCE" }, { "out", "OUT" },
-                                { "drive", "DRIVE" }, { "sat", "SAT" } };
+                                { "drive", "DRIVE" }, { "sat", "SAT" }, { "high", "HIGH" } };
 
     for (size_t i = 0; i < knobs.size(); ++i)
     {
@@ -357,22 +226,6 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
         k.att = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, defs[i].id, k.slider);
     }
 
-    highKnob = std::make_unique<DualKnob> (proc.apvts, "high", "deess");
-    addAndMakeVisible (*highKnob);
-    highLabel.setText ("HIGH / DE-ESS", juce::dontSendNotification);
-    highLabel.setJustificationType (juce::Justification::centred);
-    highLabel.setColour (juce::Label::textColourId, ink);
-    highLabel.setInterceptsMouseClicks (false, false);
-    addAndMakeVisible (highLabel);
-    autoButton.setName ("auto");   // quadratischer Druckschalter (siehe drawToggleButton)
-    addAndMakeVisible (autoButton);
-    autoAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "deessauto", autoButton);
-    autoLabel.setText ("AUTO", juce::dontSendNotification);
-    autoLabel.setJustificationType (juce::Justification::centredLeft);
-    autoLabel.setColour (juce::Label::textColourId, ink);
-    autoLabel.setInterceptsMouseClicks (false, false);
-    addAndMakeVisible (autoLabel);
-
     // B: bypass
     addAndMakeVisible (switches[0].button);
     switches[0].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
@@ -383,11 +236,23 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     switches[1].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         proc.apvts, "synth", switches[1].button);
 
-    // mono: internal synth plays a single voice with last-note priority
+    // mono: internal synth plays lowest-note priority (see PolySaw)
     addAndMakeVisible (switches[2].button);
-    switches[2].button.setButtonText ("MONO");
     switches[2].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         proc.apvts, "mono", switches[2].button);
+
+    // die Knuepfe selbst bleiben blank (winzig), die Beschriftung sitzt darunter;
+    // der Button-Text dient nur der Barrierefreiheit
+    static const char* const swNames[3] = { "BYPASS", "SOURCE", "MONO" };
+    for (size_t i = 0; i < switches.size(); ++i)
+    {
+        switches[i].button.setButtonText (swNames[i]);
+        switches[i].label.setText (swNames[i], juce::dontSendNotification);
+        switches[i].label.setJustificationType (juce::Justification::centred);
+        switches[i].label.setColour (juce::Label::textColourId, ink);
+        switches[i].label.setInterceptsMouseClicks (false, false);
+        addAndMakeVisible (switches[i].label);
+    }
 
     keyboard.setWantsKeyboardFocus (false);
     keyboard.setLowestVisibleKey (36);
@@ -422,10 +287,10 @@ void TalkerEditor::timerCallback()
     smooth (unvoiced, proc.meterUnvoiced.load());
     smooth (carr,     proc.meterCarrier.load());
 
-    switches[0].button.setButtonText (switches[0].button.getToggleState() ? "BYPASS" : "B: ACTIVE");
-    switches[1].button.setButtonText (switches[1].button.getToggleState() ? "SOURCE: SYNTH" : "SOURCE: INPUT");
+    // Beschriftung unter SOURCE zeigt den Zustand (der Knopf selbst ist blank)
+    switches[1].label.setText (switches[1].button.getToggleState() ? "SYNTH" : "INPUT",
+                               juce::dontSendNotification);
 
-    highKnob->setAuto (autoButton.getToggleState(), proc.meterDeEss.load());
     repaint (headerArea);
 }
 
@@ -443,7 +308,7 @@ void TalkerEditor::resized()
     keyboard.setKeyWidth (22.f * s);
 
     auto grid = b.reduced ((int) (12.f * s), (int) (4.f * s));
-    auto switchRow = grid.removeFromBottom ((int) (40.f * s));
+    auto switchRow = grid.removeFromBottom ((int) (32.f * s));
     groove1 = switchRow.getY() - (int) (2.f * s);
 
     const int colW = grid.getWidth() / 6;
@@ -460,21 +325,19 @@ void TalkerEditor::resized()
         k.slider.setBounds (c);
     }
 
-    {   // DualKnob column: same dial size as the other knobs, AUTO + label below
-        auto c = Rectangle<int> (grid.getX() + 5 * colW, grid.getY(), colW, grid.getHeight()).reduced ((int) (4.f * s));
-        highLabel.setFont (sansBold (11.f * s));
-        highLabel.setBounds (c.removeFromTop ((int) (20.f * s)));
-        auto autoRow = c.removeFromBottom ((int) (30.f * s));
-        autoButton.setBounds (autoRow.removeFromLeft ((int) (26.f * s)).withSizeKeepingCentre ((int) (22.f * s), (int) (22.f * s)));
-        autoLabel.setFont (sansBold (9.5f * s));
-        autoLabel.setBounds (autoRow.reduced ((int) (2.f * s), 0));
-        highKnob->setBounds (c);
-    }
-
-    switchRow = switchRow.reduced ((int) (4.f * s), (int) (4.f * s));
+    // Knuepfe: halbe Hoehe x halbe Breite, blank (Zustand = Silber/#cc0000),
+    // Beschriftung als Label direkt darunter
     const int hw = switchRow.getWidth() / 3;
+    const int bw = (hw - (int) (16.f * s)) / 2;   // halbe Breite
+    const int bh = (int) (16.f * s);             // halbe Hoehe
     for (auto& sw : switches)
-        sw.button.setBounds (switchRow.removeFromLeft (hw).reduced ((int) (8.f * s), 0));
+    {
+        auto c = switchRow.removeFromLeft (hw).reduced ((int) (8.f * s), 0);
+        const int cx = c.getX() + c.getWidth() / 2;
+        sw.label.setFont (sansBold (9.5f * s));
+        sw.label.setBounds (c.removeFromBottom ((int) (12.f * s)));
+        sw.button.setBounds (juce::Rectangle<int> (bw, bh).withCentre ({ cx, c.getY() + bh / 2 }));
+    }
 }
 
 void TalkerEditor::paint (Graphics& g)
@@ -534,15 +397,7 @@ void TalkerEditor::paint (Graphics& g)
     // header
     const auto h = headerArea.toFloat();
     const auto titleArea = Rectangle<float> (h.getX() + 22.f * s, h.getY() + 4.f * s, 260.f * s, 50.f * s);
-    outlineText (g, "TAWKR", 44.f * s, ink, titleArea, juce::jmax (1.6f, 2.0f * s));   // Impact nur als Outline
-
-    g.setFont (sansBold (9.5f * s).withExtraKerningFactor (0.25f));
-    g.setColour (ink.withAlpha (0.9f));
-    g.drawText ("VOCODER",
-                Rectangle<float> (h.getX() + 24.f * s, h.getY() + 54.f * s, 260.f * s, 14.f * s),
-                juce::Justification::centredLeft, false);
-
-    // lamps: voiced / unvoiced / carrier
+    outlineText (g, "TAWKR", 44.f * s, ink, titleArea, juce::jmax (1.6f, 2.0f * s));   // Audiowide, nur als Kontur
     const float lampR = 8.f * s, ly = h.getY() + 24.f * s;
     const float lx[3] = { h.getRight() - 200.f * s, h.getRight() - 132.f * s, h.getRight() - 64.f * s };
     drawLamp (g, { lx[0], ly }, lampR, Colour (0xff9be04a), voiced);
@@ -573,9 +428,7 @@ void TalkerEditor::paint (Graphics& g)
     auto* scBus = proc.getBus (true, 1);
     const bool scOn = scBus != nullptr && scBus->isEnabled();
     juce::String hint;
-    if (lvl < 0.04f)
-        hint = "NO VOICE SIGNAL - PUT THIS ON THE VOICE/MIC TRACK";
-    else if (carr < 0.04f)
+    if (carr < 0.04f)
     {
         if (synthOn)  hint = scOn ? "PLAY A KEY - OR SWITCH SOURCE TO INPUT" : "PLAY A KEY";
         else          hint = scOn ? "NO SOURCE SIGNAL"
