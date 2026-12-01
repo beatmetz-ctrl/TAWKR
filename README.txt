@@ -18,6 +18,10 @@ Defaults: VOICE/SOURCE/DRIVE/SAT = 1.0 (range to 1.3), SIBILANTS 0.5 = unity
 steady vowel top end rides slightly lower.
 UI fonts embedded: Campana (TAWKR title), Barlow SemiCondensed (the rest) -
 looks identical on every machine.
+v0.8.4: LED dot rings around the knobs light up to the knob position, active
+buttons get a red glow, readouts are deal8-style (yellow on black). VOICE acts
+as a near-linear level control (the hidden compressor only shapes analysis and
+gate); the DRIVE/SAT shaping runs 8x oversampled so overtones stay harmonic.
 Hidden voice chain: EQ (300 Hz - 10 kHz) -> radio-style hard compressor
 (10:1) -> noise gate, all before the LPC analysis so the talker output stays
 dense, even and consistent.

@@ -285,6 +285,18 @@ public:
         cGateCur = cGateTgt = 0.f;
         outLp[0].reset();
         outLp[1].reset();
+
+        // v0.8.4: Matching-Ziel vom ROHEN Voice messen (>300 Hz, vor Comp/Gate),
+        // damit der VOICE-Regler wie ein linearer Lautstaerke-Regler wirkt und
+        // der versteckte Kompressor nur noch fuer Analyse/Gate zustaendig ist.
+        tHp.highpass (hostSr, 300.0, 0.7071);
+        tHp.reset();
+        rawHpPow = 0.f;
+        rawPowCoef = coefFor (0.050, hostSr);
+
+        // v0.8.4: Shaper-Zustand ruecksetzen
+        shapePrev[0] = shapePrev[1] = 0.f;
+        cAbsIn = 0.f;
     }
 
     // mode 0 = TalkBox (LPC), 1 = NuVo (LPC); consonants 0..1, formant in
@@ -321,25 +333,56 @@ public:
     // carrier shaping: drive (hard distortion) then saturation (gentle), same
     // stage for the sidechain input and the internal synth. 0 = neutral,
     // range 0..1.35 (1.0 = altes Maximum, darueber zusaetzliche Obertoene).
+    // v0.8.4: die Kurven-Konstanten werden einmalig vorgerechnet, die Formung
+    // laeuft 4x oversampled in shapeCarrier().
     void setCarrierShape (float drive, float sat)
     {
         cDrive = std::min (1.35f, std::max (0.f, drive));
         cSat   = std::min (1.35f, std::max (0.f, sat));
+        driveG    = 1.0f + 15.0f * cDrive;
+        driveComp = std::pow (driveG, 0.35f);   // weichere RMS-Kompensation: heisser, mehr Obertoene
+        satG      = 2.0f + 4.0f * cSat;
+        satDen    = std::tanh (satG);
+        satWet    = std::min (1.f, cSat);       // Range > 1 verlaengert die Kurve, nicht den Mix
     }
 
-    float shapeC (float x) const noexcept
+    // v0.8.4: Carrier-Formung -- wie bisher Drive -> Saturation, aber
+    //   a) 8x oversampled (linear hochgetaktet, Sub-Samples gemittelt): der
+    //      Drive erzeugt harmonische Obertoene statt Aliasing (das stoerende
+    //      "unharmonische" der 0.8.3),
+    //   b) festes Input-Trim: der tanh-Knee liegt damit mitten im SOURCE-
+    //      Bereich -- SOURCE wirkt ueber den ganzen Reglerweg statt nur
+    //      unterhalb ~0.15, der Drive-Charakter bei Default bleibt heiss.
+    static constexpr float kShapeTrim = 0.10f;
+
+    void shapeCarrier (float& l, float& r) noexcept
+    {
+        if (cDrive <= 0.001f && cSat <= 0.001f)
+        {
+            shapePrev[0] = l;
+            shapePrev[1] = r;
+            return;
+        }
+        for (int ci = 0; ci < 2; ++ci)
+        {
+            float& x = ci == 0 ? l : r;
+            const float p = shapePrev[ci];
+            shapePrev[ci] = x;
+            float acc = 0.f;
+            for (int k = 0; k < 8; ++k)
+                acc += shapeSample ((p + (float) (k + 1) * 0.125f * (x - p)) * kShapeTrim);
+            x = 0.125f * acc;
+        }
+    }
+
+    // eine Sub-Sample-Formung: Drive (Pre-Gain + RMS-Kompensation, wie 0.8.1)
+    // dann Saturation; der Input ist vom Aufrufer bereits mit kShapeTrim skaliert
+    float shapeSample (float x) const noexcept
     {
         if (cDrive > 0.001f)
-        {
-            const float g = 1.0f + 15.0f * cDrive;         // pre-gain: haerter ansetzen
-            x = std::tanh (x * g) / std::pow (g, 0.35f);   // weichere RMS-Kompensation: heisser, mehr Obertoene
-        }
+            x = std::tanh (x * driveG) / driveComp;
         if (cSat > 0.001f)
-        {
-            const float g = 2.0f + 4.0f * cSat;
-            const float wet = std::min (1.f, cSat);        // Range > 1 verlaengert die Kurve, nicht den Mix
-            x = x * (1.0f - wet) + wet * (std::tanh (x * g) / std::tanh (g));
-        }
+            x = x * (1.0f - satWet) + satWet * (std::tanh (x * satG) / satDen);
         return x;
     }
 
@@ -374,18 +417,21 @@ public:
     void process (float voice, float cL, float cR, float& outL, float& outR) noexcept
     {
         const float rawVoice = voice;   // untouched microphone signal for the dry high band
+        // v0.8.4: Pegel des ROHEN Voice (>300 Hz, vor Comp/Gate) als Ziel fuer
+        // das Ausgangs-Level-Matching -- der VOICE-Regler wirkt damit linear.
+        const float rvh = tHp.process (rawVoice);
+        rawHpPow += (rvh * rvh - rawHpPow) * rawPowCoef;
         // broadcast voice chain: EQ 300 Hz..10 kHz -> hard compression -> gate
         voice = vHP.process (voice);
         voice = vLP.process (voice);
         voice = vcomp.process (voice);
         voice = vgate.process (voice);
 
-        // carrier shaping (sidechain or onboard synth): drive -> saturation
-        if (cDrive > 0.001f || cSat > 0.001f)
-        {
-            cL = shapeC (cL);
-            cR = shapeC (cR);
-        }
+        // carrier shaping (sidechain or onboard synth): drive -> saturation.
+        // v0.8.4: 8x oversampled (shapeCarrier); das Carrier-Gate misst die
+        // Anwesenheit VOR der Formung (der Shaper schiebt leise Signale hoch).
+        cAbsIn = std::max (std::fabs (cL), std::fabs (cR));
+        shapeCarrier (cL, cR);
 
         // align the carrier with the LPC analysis: the voice estimate lags by
         // ~kAlignSec (window + hop + smoothing), so the carrier is delayed by
@@ -618,9 +664,10 @@ private:
         { const float gt = gainTgt * gateCur; gainCur += (gt - gainCur) * (gt > gainCur ? gSmUp : gSm); }
         uCur    += (uTgt - uCur) * uSm;
 
-        // Talker behaviour: no source signal -> silence (no noise fallback)
-        const float cAbs = std::max (std::fabs (cL), std::fabs (cR));
-        cGateTgt = ramp (cAbs, 0.0015f, 0.020f);
+        // Talker behaviour: no source signal -> silence (no noise fallback).
+        // v0.8.4: gemessen am Carrier VOR der Formung (cAbsIn) -- der Shaper
+        // wuerde sonst leise Carriern hochschieben und das Gate offen halten.
+        cGateTgt = ramp (cAbsIn, 0.0015f, 0.020f);
         cGateCur += (cGateTgt - cGateCur) * (cGateTgt > cGateCur ? cAtk : cRel);
 
         const float cIn[2] = { cL, cR };
@@ -656,8 +703,12 @@ private:
         }
 
         // level matching: a harmonic carrier excites the vocal-tract filter differently
-        // than the voice does, so output power is steered to the analysed voice power
-        vPow += (vPowTgt - vPow) * powCoef;
+        // than the voice does, so output power is steered to the analysed voice power.
+        // v0.8.4: das Ziel ist die Leistung des ROHEN Voice (vor Comp/Gate),
+        // kalibriert mit kMatchTarget auf die alte Default-Lautstaerke -- der
+        // VOICE-Regler steuert damit die Ausgangslautstaerke nahezu linear,
+        // der Kompressor bleibt nur fuer Analyse/Gate zustaendig.
+        vPow += (kMatchTarget * rawHpPow - vPow) * powCoef;
         // measure the output level the same way the voice is measured (above 300 Hz).
         // With a low carrier the fundamental + de-emphasis put most of the broadband power
         // below 150 Hz, so the old broadband measure turned the gain DOWN (corr ~0.35)
@@ -705,6 +756,13 @@ private:
     VoiceGate vgate;
     Biquad vHP, vLP;
     float cDrive = 0.f, cSat = 0.f;
+    // v0.8.4: vorberechnete Shaper-Konstanten + 8x-Oversampling-Zustand
+    float driveG = 1.f, driveComp = 1.f, satG = 6.f, satDen = 1.f, satWet = 0.f;
+    float shapePrev[2] = { 0.f, 0.f };
+    // v0.8.4: Pegel des rohen Voice als Matching-Ziel + Carrier-Anwesenheit vor der Formung
+    Biquad tHp;
+    float rawHpPow = 0.f, rawPowCoef = 0.001f, cAbsIn = 0.f;
+    static constexpr float kMatchTarget = 0.25f;   // Kalibrierung auf die 0.8.3-Lautstaerke
     int mode = 0;
 
     std::vector<float> cdBuf[2];

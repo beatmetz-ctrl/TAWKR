@@ -255,4 +255,63 @@ int main(int argc,char**argv){
         eo+=(yo-so)*(yo-so);en+=(yn-sn)*(yn-sn);ref+=so*so;cnt++;}
     }
     printf("interpolation error (1 kHz sine): uploaded order %.1f dB, corrected %.1f dB\n",10*log10(eo/ref),10*log10(en/ref));}
+  // v0.8.4: VOICE knob linear -- output level follows the RAW voice (matching
+  // target measured pre-comp), so equal knob steps give equal dB steps
+  { auto runLevel=[&](float knob){
+      Core core;core.prepare(sr);core.setParams(true,0.6f,0,0.2f);
+      PolySaw saw;saw.prepare(sr);saw.noteOn(57);
+      const float vGain=2.f*knob;
+      auto&sv=segs[0];int a=sv.a+(int)(0.25*(sv.b-sv.a)),b=sv.b-(int)(0.15*(sv.b-sv.a)),sh=(int)(0.020*sr);
+      double e=0;int cnt=0;
+      for(int i=0;i<N;i++){
+        float cl,cr,yl,yr;saw.next(cl,cr);
+        core.process(vGain*voice[i],cl,cr,yl,yr);
+        if(i>=a+sh&&i<b+sh){e+=yl*yl;++cnt;}
+      }
+      return 10*log10(e/(cnt+1)+1e-20);
+    };
+    double l0=runLevel(0.4f),l1=runLevel(0.7f),l2=runLevel(1.0f);
+    printf("voice knob linear: 0.4 %.1f dB, 0.7 %.1f dB, 1.0 %.1f dB (want 20log10(knob) + const: 4.9 / 3.1 dB steps)\n",l0,l1,l2);}
+  // v0.8.4: SOURCE acts across its whole travel -- the shaped carrier's
+  // overtone content must grow monotonically with the source gain
+  { Core c;c.prepare(sr);c.setParams(true,0.6f,0,0);c.setCarrierShape(1.f,1.f);
+    const int n=(int)(0.5*sr),st=(int)(0.2*sr);
+    for(float src:{0.25f,0.5f,0.75f,1.0f,1.3f}){
+      PolySaw s2;s2.prepare(sr);s2.noteOn(57);
+      std::vector<float> buf((size_t)n);
+      double e=0;int cnt=0;
+      for(int i=0;i<n;i++){
+        float cl,cr;s2.next(cl,cr);cl*=4.f*src;cr*=4.f*src;
+        c.shapeCarrier(cl,cr);
+        buf[(size_t)i]=cl;
+        if(i>st){e+=cl*cl;++cnt;}
+      }
+      auto goe=[&](double f){
+        double re=0,im=0;
+        for(int i=st;i<n;i++){double w=2*M_PI*f*i/sr;re+=buf[(size_t)i]*cos(w);im-=buf[(size_t)i]*sin(w);}
+        return sqrt(re*re+im*im)/((n-st)/2);
+      };
+      double a1=goe(220.0),a3=goe(660.0),a5=goe(1100.0),a7=goe(1540.0);
+      printf("source %.2f: shaped %.1f dB, harm3 %.1f dB, harm5 %.1f dB, harm7 %.1f dB (want clear monotonic change)\n",
+             src,10*log10(e/cnt+1e-20),20*log10(a3/(a1+1e-12)+1e-12),20*log10(a5/(a1+1e-12)+1e-12),20*log10(a7/(a1+1e-12)+1e-12));
+    }}
+  // v0.8.4: drive overtones must be harmonic -- energy between the harmonics
+  // (aliasing products) of a 220 Hz saw must stay far down
+  { Core c;c.prepare(sr);c.setParams(true,0.6f,0,0);c.setCarrierShape(1.f,1.f);
+    PolySaw s2;s2.prepare(sr);s2.noteOn(57);
+    const int n=(int)(0.5*sr);
+    std::vector<float> buf((size_t)n);
+    for(int i=0;i<n;i++){float cl,cr;s2.next(cl,cr);cl*=4.f;c.shapeCarrier(cl,cr);buf[(size_t)i]=cl;}
+    const int Nf=8192;std::vector<double> P(Nf/2,0.0);int wcnt=0;
+    for(int s0=(int)(0.2*sr);s0+Nf<=n;s0+=Nf){
+      std::vector<std::complex<double>> f(Nf);
+      for(int i=0;i<Nf;i++){double w=0.5*(1-cos(2*M_PI*i/(Nf-1)));f[i]=buf[(size_t)(s0+i)]*w;}
+      fft(f);for(int i=0;i<Nf/2;i++)P[(size_t)i]+=std::norm(f[i]);++wcnt;
+    }
+    const double f0=220.0,binHz=sr/Nf;double harm=0,inh=0;
+    for(int i=1;i<Nf/2;i++){
+      double fr=i*binHz,dHz=fabs(fr-round(fr/f0)*f0);
+      if(dHz<5*binHz)harm+=P[(size_t)i];else inh+=P[(size_t)i];
+    }
+    printf("drive aliasing: inharmonic content %.1f dB below harmonics (want << -30)\n",10*log10(inh/(harm+1e-20)));}
 }

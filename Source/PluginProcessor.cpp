@@ -163,8 +163,10 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         {
             // V BYPASS: Carrier (inkl. Drive + Sat) direkt auf den Ausgang - der
             // Synth spielt sich wie ein simpler Synth; der Vocoder-Kern pausiert.
-            y0 = core.shapeC (c0);
-            y1 = core.shapeC (c1);
+            // v0.8.4: derselbe oversampled Shaper wie im Core (shapeCarrier)
+            core.shapeCarrier (c0, c1);
+            y0 = c0;
+            y1 = c1;
         }
         else
         {

@@ -18,6 +18,10 @@ public:
                            float sliderPos, float rotaryStartAngle, float rotaryEndAngle,
                            juce::Slider&) override;
 
+    // v0.8.4: Readouts im deal8-Stil (gelb auf schwarz) - nur fuer die
+    // Slider-Textboxes, eigene Labels bleiben warm-braun
+    void drawLabel (juce::Graphics&, juce::Label&) override;
+
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&,
                            bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
 };

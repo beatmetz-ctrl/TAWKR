@@ -1,9 +1,31 @@
-TAWKR v0.8.3 - ein Sound (Nu Vo), deal8-CI, 6 Knopfreiber, Chorus, Campana/Barlow-Fonts
+TAWKR v0.8.4 - ein Sound (Nu Vo), deal8-CI, 6 Knopfreiber, Chorus, Campana/Barlow-Fonts
 
 Drop-in: diese 5 Dateien in dein Source-Verzeichnis kopieren (ersetzen), plus
   Source/fonts/Campana.otf (TAWKR-Titel) und
   Source/fonts/BarlowSemiCondensed-SemiBold.ttf (alles Uebrige), beide OFL.
   CMakeLists benoetigt juce_add_binary_data(TalkerData ...) + TalkerData-Link.
+
+NEU in 0.8.4
+  - LED-Dots um jeden Regler: kleine runde Punkte in #cc0000 mit Glow, sie
+    leuchten bis zur Knob-Position (aus = dunkel gedimmt). Die Knobs selbst
+    sind 20 % kleiner im Durchmesser.
+  - Knopfreiber leuchten: ist ein Knopf AN, glueht ein roter Glow um sein
+    geblechtes Face (deal8-PageTab-Muster in Rot).
+  - Readouts im deal8-Stil: gelbe Ziffern (#ffb454) auf schwarzem Feld,
+    dichter am Dial gezogen; der Regler-Block unten verankert, Abstand zu den
+    Knuepfen kleiner.
+  - Logo linksbuendig mit der linksten Knob-Spalte, Meter-Box rechtsbuendig
+    mit der rechten; beide mit gleichem Abstand unter der Farb-Linie.
+  - VOICE wirkt linear: das Ausgangs-Level-Matching zielt jetzt auf die
+    Leistung des ROHEN Voice (vor dem versteckten Kompressor) - der Regler
+    steuert die Lautstaerke gleichmaessig, der Kompressor bleibt nur fuer
+    Analyse und Gate zustaendig.
+  - SOURCE wirkt ueber den ganzen Reglerweg: festes Input-Trim vor dem Shaper
+    setzt den tanh-Knee in die Reglermitte (vorher war der Carrier oberhalb
+    ~0.15 komplett geclippt - die obere Haelfte klang identisch).
+  - DRIVE/SAT harmonisch: die Carrier-Formung laeuft 8x oversampled - der
+    Drive erzeugt harmonische Obertoene statt Aliasing. Das Carrier-Gate
+    misst die Anwesenheit vor der Formung.
 
 NEU in 0.8.3
   - deal8-CI: dunkle Walnuss-Planken an den Seiten (paintWood 1:1 aus Deal8),
