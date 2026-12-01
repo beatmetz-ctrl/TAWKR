@@ -6,7 +6,8 @@
 #include <cmath>
 #include <memory>
 
-// 70s studio-gear look: walnut cheeks, brushed metal faceplate, bakelite knobs, schwarzblau lettering, amber lamps.
+// 70s studio-gear look: light wood faceplate + side boards (#ffffcc grain), bakelite knobs,
+// warm brown lettering, amber lamps.
 class RetroLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
@@ -18,12 +19,6 @@ public:
 
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&,
                            bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
-
-    // preset bar: small metal keys and an amber LCD for the preset name (button named "lcd")
-    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&,
-                               bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
-    void drawButtonText (juce::Graphics&, juce::TextButton&,
-                         bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
 };
 
 
@@ -75,9 +70,6 @@ public:
 
 private:
     void timerCallback() override;
-    void showPresetMenu();
-    void askSavePreset();
-    void stepPreset (int delta);
 
     TalkerAudioProcessor& proc;
     RetroLookAndFeel laf;
@@ -100,12 +92,10 @@ private:
     juce::Label highLabel;
     juce::ToggleButton autoButton { "AUTO" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> autoAtt;
-    std::array<Switch, 3> switches;  // [0] program cycle (A), [1] bypass (B), [2] synth source
-    juce::TextButton prevBtn { "<" }, nextBtn { ">" },
-                     saveBtn { "SAVE" }, nameBtn { "" };
+    std::array<Switch, 4> switches;  // [0] program cycle (A), [1] bypass (B), [2] synth source, [3] mono
     juce::MidiKeyboardComponent keyboard;
 
-    juce::Rectangle<int> headerArea, presetArea;
+    juce::Rectangle<int> headerArea;
     int groove1 = 0;
     float lvl = 0.f, voiced = 0.f, unvoiced = 0.f, carr = 0.f;
 

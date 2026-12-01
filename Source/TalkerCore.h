@@ -364,7 +364,8 @@ public:
     }
 
     // 0 = off. Pulls the dry high band down when it gets loud (threshold falls from about
-    // -26 dBFS at the lowest setting to -52 dBFS at 1.0; 8:1) - s, k and t lose their spit, not their air.
+    // -32 dBFS at the lowest setting to -50 dBFS at 1.0; gentle 6:1) - s, k and t lose their
+    // spit, not their air.
     void setDeEss (float amount) { deAmt = std::min (1.f, std::max (0.f, amount)); }
 
     // AUTO: the threshold follows the level of the voice (about DE_AUTO_OFFSET dB under the running speech
@@ -462,10 +463,10 @@ public:
                 const float a = std::fabs (hf);
                 deEnv += (a - deEnv) * (a > deEnv ? deAtk : deRel);
                 const float thrDb = deAuto ? std::max (-62.0f, 20.0f * std::log10 (bEnv + 1e-9f) - DE_AUTO_OFFSET)
-                                           : -26.0f - 26.0f * deAmt;
+                                           : -32.0f - 18.0f * deAmt;   // softer: later threshold
                 const float over  = 20.0f * std::log10 (deEnv + 1e-9f) - thrDb;
-                float red   = std::max (0.f, over) * (1.0f - 1.0f / 8.0f);
-                if (deAuto) red = std::min (red, 10.0f);   // AUTO never ducks more than 10 dB
+                float red   = std::max (0.f, over) * (1.0f - 1.0f / 6.0f);   // gentle 6:1 instead of 8:1
+                if (deAuto) red = std::min (red, 7.0f);   // AUTO never ducks more than 7 dB
                 deRed += (red - deRed) * (red > deRed ? deGAtk : deGRel);
                 const float held = deBuf[(size_t) dePos];
                 deBuf[(size_t) dePos] = hf;
@@ -501,7 +502,7 @@ private:
     float deAmt = 0.f, deEnv = 0.f, deRed = 0.f, deAtk = 0.1f, deRel = 0.001f, deGAtk = 0.1f, deGRel = 0.001f;
     std::vector<float> deBuf; int dePos = 0, deLook = 0;
     static constexpr double kDeEssLook = 0.002;
-    static constexpr float DE_AUTO_OFFSET = 24.0f;
+    static constexpr float DE_AUTO_OFFSET = 27.0f;
     struct Chan
     {
         Biquad lpC[2], lpO[3], peak, midPeak, shelf, sibHp, sibLp;
@@ -781,21 +782,33 @@ public:
     {
         sr = sampleRate;
         atk = coefFor (0.003, sr);
-        rel = coefFor (0.060, sr);
+        rel = coefFor (0.0012, sr);   // abrupt end: note-off stops immediately (no release tail)
         for (auto& v : voices) v = Voice();
         bend = 0.f;
         clock = 0;
     }
 
+    // MONO: single voice, last-note priority (every other voice is silenced);
+    // OFF (default): 6-voice polyphony.
+    void setMono (bool m) { mono = m; if (m) for (auto& v : voices) { v.held = false; v.note = -1; } }
+
     void noteOn (int note)
     {
         Voice* t = nullptr;
         for (auto& v : voices) if (v.note == note) { t = &v; break; }
-        if (t == nullptr) for (auto& v : voices) if (! v.held && v.env < 0.001f) { t = &v; break; }
-        if (t == nullptr)
+        if (mono)
         {
-            t = &voices[0];
-            for (auto& v : voices) if (v.age < t->age) t = &v;   // steal the oldest
+            if (t == nullptr) t = &voices[0];
+            for (auto& v : voices) if (&v != t) { v.held = false; v.env = 0.f; v.note = -1; }
+        }
+        else
+        {
+            if (t == nullptr) for (auto& v : voices) if (! v.held && v.env < 0.001f) { t = &v; break; }
+            if (t == nullptr)
+            {
+                t = &voices[0];
+                for (auto& v : voices) if (v.age < t->age) t = &v;   // steal the oldest
+            }
         }
         t->note = note; t->held = true; t->age = ++clock;
         t->p1 = t->p2 = 0.0;
@@ -841,6 +854,7 @@ public:
 private:
     struct Voice { int note = -1; bool held = false; double p1 = 0, p2 = 0; float env = 0.f; uint32_t age = 0; };
     Voice voices[6];
+    bool mono = false;
     double sr = 44100.0;
     float atk = 0.01f, rel = 0.001f, bend = 0.f;
     uint32_t clock = 0;

@@ -10,17 +10,28 @@ namespace
     const Colour cream  { 0xfff2e3c2 };
     const Colour amber  { 0xffe8a33d };
     const Colour orange { 0xffd9531e };
-    const Colour ink    { 0xff0e2318 };   // dunkelgruenes Lettering auf gruener Platte
+    const Colour ink    { 0xff3f2d16 };    // warmes dunkles Lettering auf hellem Holz
+    const Colour faceCol  { 0xffffffcc };  // Plattenfarbe Holz #ffffcc
+    const Colour sideCol1 { 0xfff6efc0 };  // Seitenbretter: etwas dunkler
+    const Colour sideCol2 { 0xffe5d894 };
+    const Colour grainCol { 0xff8a6b34 };  // Maserung
 
     juce::Font sansBold (float h)
     {
-        return juce::Font (juce::FontOptions (h, juce::Font::bold));
+        return juce::Font (juce::FontOptions ("Tahoma", h, juce::Font::bold));
     }
 
-    juce::Font serifTitle (float h)
+    // Impact nur als Outline: Text als Pfad, gezeichnet wird nur die Kontur (kein Fill)
+    void outlineText (Graphics& g, const juce::String& text, float height, Colour col,
+                      juce::Rectangle<float> area, float strokeW)
     {
-        return juce::Font (juce::FontOptions (juce::Font::getDefaultSerifFontName(), h,
-                                              juce::Font::bold | juce::Font::italic));
+        juce::GlyphArrangement ga;
+        ga.addLineOfText (juce::Font (juce::FontOptions ("Impact", height, juce::Font::plain)), text,
+                          area.getX(), area.getCentreY() + height * 0.36f);
+        juce::Path p;
+        ga.createPath (p);
+        g.setColour (col);
+        g.strokePath (p, juce::PathStrokeType (strokeW, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
     void drawLamp (Graphics& g, juce::Point<float> c, float r, Colour col, float brightness)
@@ -143,6 +154,38 @@ void RetroLookAndFeel::drawToggleButton (Graphics& g, juce::ToggleButton& b, boo
     const auto r = b.getLocalBounds().toFloat().reduced (2.f);
     const bool on = b.getToggleState();
 
+    if (b.getName() == "auto")   // runder Druckschalter mit grosser Beschriftung
+    {
+        const auto c = r.getCentre();
+        const float R = juce::jmin (r.getWidth(), r.getHeight()) * 0.5f;
+
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.fillEllipse (Rectangle<float> (R * 2.f, R * 2.f).withCentre ({ c.x, c.y + R * 0.08f }));
+        g.setGradientFill (juce::ColourGradient (Colour (0xffcfd8c4), c.x, c.y - R,
+                                                 Colour (0xff6e8577), c.x, c.y + R, false));
+        g.fillEllipse (Rectangle<float> (R * 1.9f, R * 1.9f).withCentre (c));
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.drawEllipse (Rectangle<float> (R * 1.9f, R * 1.9f).withCentre (c), 1.1f);
+
+        g.setGradientFill (juce::ColourGradient (Colour (0xff3b5a44), c.x - R * 0.5f, c.y - R * 0.7f,
+                                                 Colour (0xff0b120c), c.x + R * 0.4f, c.y + R * 0.7f, true));
+        g.fillEllipse (Rectangle<float> (R * 1.5f, R * 1.5f).withCentre (c));
+
+        if (on)
+        {
+            g.setColour (amber.withAlpha (0.16f));
+            g.fillEllipse (Rectangle<float> (R * 1.7f, R * 1.7f).withCentre (c));
+        }
+        g.setColour (amber.withAlpha (on ? 0.95f : 0.22f));
+        g.drawEllipse (Rectangle<float> (R * 1.18f, R * 1.18f).withCentre (c), on ? 2.2f : 1.2f);
+
+        g.setColour (on ? amber : cream.withAlpha (0.85f));
+        g.setFont (sansBold (R * 0.50f));
+        g.drawText (b.getButtonText(), Rectangle<float> (R * 1.5f, R * 1.5f).withCentre (c),
+                    juce::Justification::centred, false);
+        return;
+    }
+
     g.setGradientFill (juce::ColourGradient (Colour (0xffa9c4ae), r.getX(), r.getY(),
                                              Colour (0xff6d8a75), r.getX(), r.getBottom(), false));
     g.fillRoundedRectangle (r, 6.f);
@@ -155,35 +198,6 @@ void RetroLookAndFeel::drawToggleButton (Graphics& g, juce::ToggleButton& b, boo
     g.setFont (sansBold (r.getHeight() * 0.36f).withExtraKerningFactor (0.08f));
     g.drawText (b.getButtonText(), r.withTrimmedLeft (r.getHeight() * 1.15f),
                 juce::Justification::centredLeft, false);
-}
-
-void RetroLookAndFeel::drawButtonBackground (Graphics& g, juce::Button& b, const Colour&, bool highlighted, bool down)
-{
-    const auto r = b.getLocalBounds().toFloat().reduced (1.f);
-    if (b.getName() == "lcd")
-    {
-        g.setColour (Colour (0xff0b130e));
-        g.fillRoundedRectangle (r, 5.f);
-        g.setColour (Colour (0xff1c2c22));
-        g.fillRoundedRectangle (r.reduced (2.f), 4.f);
-        g.setColour (ink.withAlpha (0.8f));
-        g.drawRoundedRectangle (r, 5.f, 1.3f);
-        if (highlighted) { g.setColour (amber.withAlpha (0.10f)); g.fillRoundedRectangle (r, 5.f); }
-        return;
-    }
-    g.setGradientFill (juce::ColourGradient (down ? Colour (0xff6d8a75) : Colour (0xffa9c4ae), r.getX(), r.getY(),
-                                             down ? Colour (0xffa9c4ae) : Colour (0xff6d8a75), r.getX(), r.getBottom(), false));
-    g.fillRoundedRectangle (r, 5.f);
-    g.setColour (ink.withAlpha (highlighted ? 0.95f : 0.65f));
-    g.drawRoundedRectangle (r, 5.f, 1.2f);
-}
-
-void RetroLookAndFeel::drawButtonText (Graphics& g, juce::TextButton& b, bool, bool)
-{
-    const bool lcd = b.getName() == "lcd";
-    g.setColour (lcd ? amber : ink);
-    g.setFont (sansBold ((float) b.getHeight() * (lcd ? 0.46f : 0.40f)).withExtraKerningFactor (0.10f));
-    g.drawText (b.getButtonText(), b.getLocalBounds().reduced (6, 0), juce::Justification::centred, true);
 }
 
 //==============================================================================
@@ -248,7 +262,13 @@ void DualKnob::paint (Graphics& g)
     auto txt = getLocalBounds().toFloat().removeFromBottom (getHeight() * 0.16f);
     g.setFont (sansBold (txt.getHeight() * 0.62f).withExtraKerningFactor (0.06f));
     g.setColour (which == 1 ? ink : ink.withAlpha (0.65f));
-    g.drawText ("HIGH " + juce::String (juce::roundToInt (inner * 100.f)), txt.removeFromLeft (txt.getWidth() * 0.5f),
+    juce::String highTxt = "HIGH OFF";                     // High: 0.5 = unity, 1.0 = +6 dB
+    if (inner >= 0.005f)
+    {
+        const float db = 20.f * std::log10 (2.f * inner);
+        highTxt = "HIGH " + (db >= 0.f ? juce::String ("+") : juce::String ("")) + juce::String (db, 1) + "dB";
+    }
+    g.drawText (highTxt, txt.removeFromLeft (txt.getWidth() * 0.5f),
                 juce::Justification::centred, false);
     g.setColour (which == 2 ? ink : ink.withAlpha (0.65f));
     g.drawText (autoMode ? juce::String ("DS AUTO") : "DS " + juce::String (juce::roundToInt (outer * 100.f)), txt,
@@ -344,6 +364,7 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     highLabel.setColour (juce::Label::textColourId, ink);
     highLabel.setInterceptsMouseClicks (false, false);
     addAndMakeVisible (highLabel);
+    autoButton.setName ("auto");   // runder Lampen-Druckschalter (siehe drawToggleButton)
     addAndMakeVisible (autoButton);
     autoAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "deessauto", autoButton);
 
@@ -370,19 +391,17 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     switches[2].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         proc.apvts, "synth", switches[2].button);
 
-    nameBtn.setName ("lcd");
-    for (auto* b : { &prevBtn, &nextBtn, &saveBtn, &nameBtn })
-        addAndMakeVisible (*b);
-    prevBtn.onClick = [this] { stepPreset (-1); };
-    nextBtn.onClick = [this] { stepPreset (+1); };
-    nameBtn.onClick = [this] { showPresetMenu(); };
-    saveBtn.onClick = [this] { askSavePreset(); };
+    // mono: internal synth plays a single voice with last-note priority
+    addAndMakeVisible (switches[3].button);
+    switches[3].button.setButtonText ("MONO");
+    switches[3].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        proc.apvts, "mono", switches[3].button);
 
     keyboard.setWantsKeyboardFocus (false);
     keyboard.setLowestVisibleKey (36);
     keyboard.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, Colour (0xfff4f0e4));
     keyboard.setColour (juce::MidiKeyboardComponent::blackNoteColourId, Colour (0xff16211a));
-    keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, Colour (0xff6f8a76));
+    keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, Colour (0xff8a744e));
     keyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, amber.withAlpha (0.25f));
     keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, orange.withAlpha (0.7f));
     keyboard.setColour (juce::MidiKeyboardComponent::shadowColourId, juce::Colours::black.withAlpha (0.4f));
@@ -419,23 +438,6 @@ void TalkerEditor::timerCallback()
     switches[1].button.setButtonText (switches[1].button.getToggleState() ? "BYPASS" : "B: ACTIVE");
     switches[2].button.setButtonText (switches[2].button.getToggleState() ? "SOURCE: SYNTH" : "SOURCE: INPUT");
 
-    {
-        juce::String txt = "-- USER --";
-        const int cur = proc.getCurrentPreset();
-        if (cur >= 0 && cur < proc.getNumPresets())
-        {
-            const auto& p = proc.getPreset (cur);
-            auto val = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
-            const bool same = std::abs (val ("program") - p.program) < 0.5f && std::abs (val ("voice") - p.voice) < 0.006f
-                           && std::abs (val ("source") - p.source) < 0.006f && std::abs (val ("out") - p.out) < 0.06f
-                           && std::abs (val ("drive") - p.drive) < 0.006f && std::abs (val ("sat") - p.sat) < 0.006f
-                           && std::abs (val ("high") - p.high) < 0.006f && std::abs (val ("deess") - p.deess) < 0.006f
-                           && std::abs (val ("deessauto") - p.deessAuto) < 0.5f;
-            txt = p.name + (same ? "" : " *");
-        }
-        if (nameBtn.getButtonText() != txt) nameBtn.setButtonText (txt);
-    }
-
     highKnob->setAuto (autoButton.getToggleState(), proc.meterDeEss.load());
     repaint (headerArea);
 }
@@ -450,15 +452,6 @@ void TalkerEditor::resized()
     b.removeFromRight (wood);
 
     headerArea = b.removeFromTop ((int) (80.f * s));
-    presetArea = b.removeFromTop ((int) (34.f * s));
-    {
-        auto r = presetArea.withSizeKeepingCentre ((int) (400.f * s), (int) (26.f * s));
-        const int kw = (int) (34.f * s), gap = (int) (6.f * s);
-        prevBtn.setBounds (r.removeFromLeft (kw)); r.removeFromLeft (gap);
-        saveBtn.setBounds (r.removeFromRight ((int) (62.f * s))); r.removeFromRight (gap);
-        nextBtn.setBounds (r.removeFromRight (kw)); r.removeFromRight (gap);
-        nameBtn.setBounds (r);
-    }
     keyboard.setBounds (b.removeFromBottom ((int) (80.f * s)).reduced ((int) (10.f * s), (int) (8.f * s)));
     keyboard.setKeyWidth (22.f * s);
 
@@ -484,15 +477,14 @@ void TalkerEditor::resized()
         auto c = Rectangle<int> (grid.getX() + 5 * colW, grid.getY(), colW, grid.getHeight()).reduced ((int) (4.f * s));
         highLabel.setFont (sansBold (11.f * s));
         highLabel.setBounds (c.removeFromTop ((int) (20.f * s)));
-        autoButton.setBounds (c.removeFromBottom ((int) (16.f * s)).withSizeKeepingCentre ((int) (62.f * s), (int) (16.f * s)));
+        autoButton.setBounds (c.removeFromBottom ((int) (44.f * s)).withSizeKeepingCentre ((int) (40.f * s), (int) (40.f * s)));
         highKnob->setBounds (c);
     }
 
     switchRow = switchRow.reduced ((int) (4.f * s), (int) (8.f * s));
-    const int hw = switchRow.getWidth() / 3;
-    switches[0].button.setBounds (switchRow.removeFromLeft (hw).reduced ((int) (6.f * s), 0));
-    switches[1].button.setBounds (switchRow.removeFromLeft (hw).reduced ((int) (6.f * s), 0));
-    switches[2].button.setBounds (switchRow.reduced ((int) (6.f * s), 0));
+    const int hw = switchRow.getWidth() / 4;
+    for (auto& sw : switches)
+        sw.button.setBounds (switchRow.removeFromLeft (hw).reduced ((int) (6.f * s), 0));
 }
 
 void TalkerEditor::paint (Graphics& g)
@@ -503,41 +495,48 @@ void TalkerEditor::paint (Graphics& g)
 
     g.fillAll (Colour (0xff120f0c));
 
-    auto drawWood = [&] (Rectangle<float> r)   // dark green brushed metal side panels
+    // wood grain: a gently waving line across (or down) the panel
+    auto woodGrain = [&] (juce::Random& rnd, Rectangle<float> r, bool vertical)
     {
-        g.setGradientFill (juce::ColourGradient (Colour (0xff33503c), r.getX(), 0.f,
-                                                 Colour (0xff1b2b21), r.getRight(), 0.f, false));
-        g.fillRect (r);
-        juce::Random rnd (42);
-        for (float x = r.getX(); x < r.getRight(); x += 1.5f * s)
+        juce::Path grain;
+        if (vertical)
         {
-            g.setColour ((rnd.nextBool() ? juce::Colours::white : juce::Colours::black)
-                             .withAlpha (0.05f + 0.06f * rnd.nextFloat()));
-            g.drawLine (x, r.getY(), x + (rnd.nextFloat() - 0.5f) * 2.f, r.getBottom(), 1.f);
+            grain.startNewSubPath (r.getX(), r.getY());
+            for (float y = r.getY(); y < r.getBottom(); y += 30.f * s)
+                grain.lineTo (r.getX() + (rnd.nextFloat() - 0.5f) * 4.f * s, y);
+            grain.lineTo (r.getX(), r.getBottom());
         }
+        else
+        {
+            grain.startNewSubPath (r.getX(), r.getY());
+            for (float x = r.getX(); x < r.getRight(); x += 30.f * s)
+                grain.lineTo (x, r.getY() + (rnd.nextFloat() - 0.5f) * 4.f * s);
+            grain.lineTo (r.getRight(), r.getY());
+        }
+        g.setColour (grainCol.withAlpha (0.08f + 0.14f * rnd.nextFloat()));
+        g.strokePath (grain, juce::PathStrokeType ((0.6f + rnd.nextFloat() * 1.4f) * s,
+                                                   juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    };
+    auto drawWood = [&] (juce::Random& rnd, Rectangle<float> r)   // hell getoente Seitenbretter, vertikale Maserung
+    {
+        g.setGradientFill (juce::ColourGradient (sideCol1, r.getX(), 0.f, sideCol2, r.getRight(), 0.f, false));
+        g.fillRect (r);
+        for (float x = r.getX() + 1.f * s; x < r.getRight(); x += 3.f * s)
+            woodGrain (rnd, Rectangle<float> (x, r.getY(), 0.f, r.getHeight()), true);
         g.setColour (juce::Colours::black.withAlpha (0.35f));
         g.drawRect (r, 1.f);
     };
-    drawWood (all.withWidth (wood));
-    drawWood (all.withLeft (all.getRight() - wood));
+    juce::Random rndWood (42);
+    drawWood (rndWood, all.withWidth (wood));
+    drawWood (rndWood, all.withLeft (all.getRight() - wood));
 
     const auto face = all.reduced (wood, 0.f);
-    g.setGradientFill (juce::ColourGradient (Colour (0xff93b898), 0.f, face.getY(),
-                                             Colour (0xff5d7f66), 0.f, face.getBottom(), false));
+    g.setColour (faceCol);   // Holzplatte #ffffcc
     g.fillRect (face);
-    {   // horizontal brushed streaks
+    {   // horizontale Holzmaserung ueber die ganze Platte
         juce::Random rnd (7);
-        for (float y = face.getY(); y < face.getBottom(); y += 1.5f * s)
-        {
-            g.setColour ((rnd.nextBool() ? juce::Colours::white : juce::Colours::black)
-                             .withAlpha (0.04f + 0.05f * rnd.nextFloat()));
-            g.drawLine (face.getX(), y, face.getRight(), y + (rnd.nextFloat() - 0.5f) * 2.f, 1.f);
-        }
-        // two wide vertical sheen bands for the metal look
-        g.setColour (juce::Colours::white.withAlpha (0.05f));
-        g.fillRect (face.getX() + face.getWidth() * 0.18f, face.getY(), face.getWidth() * 0.10f, face.getHeight());
-        g.setColour (juce::Colours::black.withAlpha (0.05f));
-        g.fillRect (face.getX() + face.getWidth() * 0.56f, face.getY(), face.getWidth() * 0.08f, face.getHeight());
+        for (float y = face.getY() + 2.f * s; y < face.getBottom(); y += 3.f * s)
+            woodGrain (rnd, Rectangle<float> (face.getX(), y, face.getWidth(), 0.f), false);
     }
     g.setColour (ink.withAlpha (0.30f));
     g.drawRect (face.reduced (4.f * s), 1.2f);
@@ -545,11 +544,7 @@ void TalkerEditor::paint (Graphics& g)
     // header
     const auto h = headerArea.toFloat();
     const auto titleArea = Rectangle<float> (h.getX() + 22.f * s, h.getY() + 4.f * s, 260.f * s, 50.f * s);
-    g.setFont (serifTitle (44.f * s));
-    g.setColour (juce::Colours::white.withAlpha (0.5f));
-    g.drawText ("TAWKR", titleArea.translated (1.5f * s, 1.5f * s), juce::Justification::centredLeft, false);
-    g.setColour (ink);
-    g.drawText ("TAWKR", titleArea, juce::Justification::centredLeft, false);
+    outlineText (g, "TAWKR", 44.f * s, ink, titleArea, juce::jmax (1.6f, 2.0f * s));   // Impact nur als Outline
 
     g.setFont (sansBold (9.5f * s).withExtraKerningFactor (0.25f));
     g.setColour (ink.withAlpha (0.9f));
@@ -615,56 +610,8 @@ void TalkerEditor::paint (Graphics& g)
         g.drawLine (face.getX() + 10.f * s, y + 1.5f, face.getRight() - 10.f * s, y + 1.5f, 1.f);
     };
     groove ((float) headerArea.getBottom());
-    groove ((float) presetArea.getBottom());
     groove ((float) groove1);
     groove ((float) keyboard.getY() - 8.f * s);
 }
 
-//==============================================================================
-void TalkerEditor::stepPreset (int delta)
-{
-    const int n = proc.getNumPresets();
-    if (n == 0) return;
-    int cur = proc.getCurrentPreset();
-    cur = cur < 0 ? (delta > 0 ? 0 : n - 1) : (cur + delta + n) % n;
-    proc.loadPreset (cur);
-}
 
-void TalkerEditor::showPresetMenu()
-{
-    proc.refreshPresets();   // pick up files copied into the folder meanwhile
-    juce::PopupMenu m, del;
-    bool anyUser = false, firstUser = true;
-    for (int i = 0; i < proc.getNumPresets(); ++i)
-    {
-        const auto& p = proc.getPreset (i);
-        if (p.user && firstUser) { m.addSeparator(); firstUser = false; }
-        m.addItem (1 + i, p.name, true, i == proc.getCurrentPreset());
-        if (p.user) { del.addItem (1000 + i, p.name); anyUser = true; }
-    }
-    if (anyUser) { m.addSeparator(); m.addSubMenu ("DELETE USER PRESET", del); }
-
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&nameBtn),
-                     [safe = juce::Component::SafePointer<TalkerEditor> (this)] (int id)
-                     {
-                         if (safe == nullptr || id == 0) return;
-                         if (id >= 1000) safe->proc.deleteUserPreset (id - 1000);
-                         else            safe->proc.loadPreset (id - 1);
-                     });
-}
-
-void TalkerEditor::askSavePreset()
-{
-    auto* w = new juce::AlertWindow ("SAVE PRESET", "Name for the current knob settings:",
-                                     juce::MessageBoxIconType::NoIcon, this);
-    w->addTextEditor ("name", proc.getCurrentPresetName(), "");
-    w->addButton ("SAVE",   1, juce::KeyPress (juce::KeyPress::returnKey));
-    w->addButton ("CANCEL", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->enterModalState (true,
-        juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<TalkerEditor> (this), w] (int r)
-        {
-            if (r == 1 && safe != nullptr)
-                safe->proc.saveUserPreset (w->getTextEditorContents ("name"));
-        }),
-        true);
-}

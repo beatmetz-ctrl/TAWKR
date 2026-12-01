@@ -33,8 +33,7 @@ TalkerAudioProcessor::TalkerAudioProcessor()
     pHigh    = apvts.getRawParameterValue ("high");
     pDeEss   = apvts.getRawParameterValue ("deess");
     pDeEssAuto = apvts.getRawParameterValue ("deessauto");
-    refreshPresets();
-    currentPreset = 0;   // defaults == ROBOT ROCKET
+    pMono      = apvts.getRawParameterValue ("mono");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::createLayout()
@@ -56,12 +55,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "sat", 1 }, "Saturation",
                juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.3f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "high", 1 }, "High",
-               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 1.0f));
+               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.5f));   // 0.5 = dry top end at unity
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "deess", 1 }, "De-Ess",
                juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.f));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "deessauto", 1 }, "De-Ess Auto", false));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "synth", 1 }, "Internal Synth", true));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "bypass", 1 }, "Bypass", false));
+    l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "mono", 1 }, "Mono Synth", false));
     return l;
 }
 
@@ -104,9 +104,11 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     core.setParams (pk.mode, pk.cons, pk.formant, pk.drive);
     core.setOutLp (pk.lpfHz);
     core.setCarrierShape (pDrive->load(), pSat->load());
+    saw.setMono (pMono->load() > 0.5f);
     // natural top end: everything above 7 kHz comes from the dry voice (s/k/t keep their real air),
     // synthetic sibilance noise only 30%.  Variants: (10000,1,1) (7000,1,0.3) (5000,1,0)
-    core.setHfPass (7000.f, pHigh->load(), 0.3f);          // High knob: 1.0 = dry top end at unity (never louder)
+    core.setHfPass (7000.f, 2.0f * pHigh->load(), 0.3f);   // High knob: 0.5 = dry top end at unity,
+                                                           //             1.0 = +6 dB louder
     core.setDeEss (pDeEss->load());
     core.setDeEssAuto (pDeEssAuto->load() > 0.5f);
     const bool useSynth = pSynth->load() > 0.5f;
@@ -184,128 +186,6 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 }
 
 
-//==============================================================================
-// Presets
-//==============================================================================
-namespace
-{
-    const char* const kIds[9] = { "program", "voice", "source", "out", "drive", "sat", "high", "deess", "deessauto" };
-}
-
-juce::File TalkerAudioProcessor::presetDir()
-{
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-               .getChildFile ("TAWKR").getChildFile ("Presets");
-}
-
-void TalkerAudioProcessor::setParam (const char* id, float value)
-{
-    if (auto* p = apvts.getParameter (id))
-    {
-        p->beginChangeGesture();
-        p->setValueNotifyingHost (p->convertTo0to1 (value));
-        p->endChangeGesture();
-    }
-}
-
-void TalkerAudioProcessor::refreshPresets()
-{
-    const auto keepName = getCurrentPresetName();
-    presets.clear();
-
-    //            name              user   prog voice src  out   drive sat   high  deess auto
-    presets.push_back ({ "ROBOT ROCKET",   false, 0, 0.70f, 0.70f, 0.f, 0.30f, 0.30f, 1.00f, 0.00f, 0.f });
-    presets.push_back ({ "CLEAN ROBOT",    false, 0, 0.70f, 0.70f, 0.f, 0.00f, 0.10f, 1.00f, 0.00f, 1.f });
-    presets.push_back ({ "GRITTY",         false, 0, 0.70f, 0.70f, 0.f, 0.60f, 0.50f, 1.00f, 0.00f, 0.f });
-    presets.push_back ({ "SOFT SILK",      false, 0, 0.70f, 0.70f, 0.f, 0.10f, 0.20f, 0.70f, 0.00f, 1.f });
-    presets.push_back ({ "TALK BOX",       false, 1, 0.70f, 0.70f, 0.f, 0.30f, 0.30f, 0.80f, 0.30f, 0.f });
-    presets.push_back ({ "DARK BOX",       false, 1, 0.75f, 0.65f, 0.f, 0.45f, 0.40f, 0.40f, 0.60f, 0.f });
-
-    auto files = presetDir().findChildFiles (juce::File::findFiles, false, "*.xml");
-    files.sort();
-    for (auto& f : files)
-    {
-        if (auto xml = juce::XmlDocument::parse (f))
-        {
-            if (! xml->hasTagName ("TawkrPreset")) continue;
-            Preset p;
-            p.user = true;
-            p.name = xml->getStringAttribute ("name", f.getFileNameWithoutExtension());
-            p.program = (float) xml->getDoubleAttribute (kIds[0], 0.0);
-            p.voice   = (float) xml->getDoubleAttribute (kIds[1], 0.7);
-            p.source  = (float) xml->getDoubleAttribute (kIds[2], 0.7);
-            p.out     = (float) xml->getDoubleAttribute (kIds[3], 0.0);
-            p.drive   = (float) xml->getDoubleAttribute (kIds[4], 0.3);
-            p.sat     = (float) xml->getDoubleAttribute (kIds[5], 0.3);
-            p.high    = (float) xml->getDoubleAttribute (kIds[6], 1.0);
-            p.deess   = (float) xml->getDoubleAttribute (kIds[7], 0.0);
-            p.deessAuto = (float) xml->getDoubleAttribute (kIds[8], 0.0);
-            presets.push_back (p);
-        }
-    }
-
-    currentPreset = -1;
-    for (size_t i = 0; i < presets.size(); ++i)
-        if (presets[i].name == keepName) currentPreset = (int) i;
-}
-
-juce::String TalkerAudioProcessor::getCurrentPresetName() const
-{
-    if (currentPreset >= 0 && currentPreset < (int) presets.size())
-        return presets[(size_t) currentPreset].name;
-    return {};
-}
-
-void TalkerAudioProcessor::loadPreset (int index)
-{
-    if (index < 0 || index >= (int) presets.size()) return;
-    const auto& p = presets[(size_t) index];
-    setParam ("program", p.program);
-    setParam ("voice",   p.voice);
-    setParam ("source",  p.source);
-    setParam ("out",     p.out);
-    setParam ("drive",   p.drive);
-    setParam ("sat",     p.sat);
-    setParam ("high",    p.high);
-    setParam ("deess",   p.deess);
-    setParam ("deessauto", p.deessAuto);
-    currentPreset = index;
-}
-
-bool TalkerAudioProcessor::saveUserPreset (const juce::String& rawName)
-{
-    auto name = rawName.trim().toUpperCase().substring (0, 24);
-    if (name.isEmpty()) return false;
-    for (auto& p : presets)
-        if (! p.user && p.name == name) name << " 2";          // never shadow a factory preset
-
-    const auto dir = presetDir();
-    if (! dir.createDirectory().wasOk()) return false;
-
-    juce::XmlElement xml ("TawkrPreset");
-    xml.setAttribute ("name", name);
-    for (auto* id : kIds)
-        xml.setAttribute (id, (double) apvts.getRawParameterValue (id)->load());
-
-    const auto file = dir.getChildFile (juce::File::createLegalFileName (name) + ".xml");
-    if (! xml.writeTo (file)) return false;
-
-    currentPreset = -1;
-    refreshPresets();
-    for (size_t i = 0; i < presets.size(); ++i)
-        if (presets[i].name == name) currentPreset = (int) i;
-    return true;
-}
-
-bool TalkerAudioProcessor::deleteUserPreset (int index)
-{
-    if (index < 0 || index >= (int) presets.size() || ! presets[(size_t) index].user) return false;
-    const auto file = presetDir().getChildFile (juce::File::createLegalFileName (presets[(size_t) index].name) + ".xml");
-    const bool ok = file.deleteFile();
-    currentPreset = -1;
-    refreshPresets();
-    return ok;
-}
 
 juce::AudioProcessorEditor* TalkerAudioProcessor::createEditor()
 {
@@ -315,7 +195,6 @@ juce::AudioProcessorEditor* TalkerAudioProcessor::createEditor()
 void TalkerAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
-    state.setProperty ("presetName", getCurrentPresetName(), nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -324,13 +203,7 @@ void TalkerAudioProcessor::setStateInformation (const void* data, int sizeInByte
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
-        {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
-            const auto nm = apvts.state.getProperty ("presetName").toString();
-            currentPreset = -1;
-            for (size_t i = 0; i < presets.size(); ++i)
-                if (presets[i].name == nm) currentPreset = (int) i;
-        }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
