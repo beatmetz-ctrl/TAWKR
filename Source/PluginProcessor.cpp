@@ -106,7 +106,11 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // 1.0 = +6 dB (2x), 0.25 = fully faded out.
     core.setHfPass (7000.f, 2.0f * pHigh->load(), 0.3f);
     const bool externOn = pExtern->load() > 0.5f;   // EXTERN: nur die Sidechain speist den Vocoder
-    const bool useSynth = pSynth->load() > 0.5f && ! externOn;
+    // v0.8.3: Invariante -- INTERN/EXTERN koennen nie beide aus sein (die UI
+    // erzwingt das). Faellt der Zustand doch mal auf "beide aus" (alter Song-
+    // State, API-Zugriff), gilt INTERN als Default statt Stille. EXTERN gewinnt,
+    // wenn (ausschliesslich per API) beide anstehen sollten.
+    const bool useSynth = ! externOn;
     const bool bypassed = pBypass->load() > 0.5f;
     const bool vBypass  = pVByp->load() > 0.5f;     // V BYPASS: geformter Carrier direkt auf den Ausgang
     const float vGain = 2.f * pVoice->load();

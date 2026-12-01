@@ -6,8 +6,9 @@
 #include <cmath>
 #include <memory>
 
-// 70s studio-gear look: light wood faceplate + side boards (#ffffcc grain), graphite knobs,
-// warm brown lettering, amber lamps. Buttons: brushed metal, red (#cc0000) when active.
+// deal8-CI look (v0.8.3): walnut side planks + cream gradient face + orange/brown/mustard
+// top bar, colourful deal8 knobs (per-knob accent caps), warm brown lettering, amber lamps.
+// Buttons: brushed metal, red (#cc0000) when active.
 class RetroLookAndFeel : public juce::LookAndFeel_V4
 {
 public:

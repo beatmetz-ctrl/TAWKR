@@ -8,14 +8,21 @@ using juce::Rectangle;
 
 namespace
 {
-    const Colour cream  { 0xfff2e3c2 };
     const Colour amber  { 0xffe8a33d };
     const Colour orange { 0xffd9531e };
-    const Colour ink    { 0xff3f2d16 };    // warmes dunkles Lettering auf hellem Holz
-    const Colour faceCol  { 0xffffffcc };  // Plattenfarbe Holz #ffffcc
-    const Colour sideCol1 { 0xfff6efc0 };  // Seitenbretter: etwas dunkler
-    const Colour sideCol2 { 0xffe5d894 };
-    const Colour grainCol { 0xff8a6b34 };  // Maserung
+    const Colour ink    { 0xff3a2a1d };    // warmes dunkles Lettering (deal8)
+
+    // v0.8.3: deal8-CI -- Flaechen-Verlauf, Palette der Farb-Linie oben und
+    // Akzentfarben der bunten Knobs, 1:1 aus Deal8 uebernommen.
+    const Colour panelTop    { 0xffe9e0c6 };
+    const Colour panelBottom { 0xffcfc3a1 };
+    const Colour orangeCol   { 0xffd9622b };
+    const Colour brownCol    { 0xff6b3a1e };
+    const Colour mustardCol  { 0xffd9a52b };
+    const Colour redCol      { 0xffb8402a };
+    const Colour silverCol   { 0xffcfc8b4 };
+    const Colour tealCol     { 0xff4a9a8c };
+    const Colour purpleCol   { 0xff8a5fa8 };
 
     // Fonts (OFL, eingebettet per juce_add_binary_data): Campana nur fuer den
     // TAWKR-Titel, Barlow SemiCondensed SemiBold fuer alles Uebrige. Eingebettet,
@@ -37,34 +44,43 @@ namespace
     juce::Font sansBold (float h)  { return juce::Font (juce::FontOptions (uiTypeface()).withHeight (h)); }
     juce::Font titleFont (float h) { return juce::Font (juce::FontOptions (titleTypeface()).withHeight (h)); }
 
-    // segmented LED arc, lit up to 'pos' (0..1); the segment at the end fades in smoothly
-    void drawLedRing (Graphics& g, juce::Point<float> c, float rr, float thick, float startA, float endA,
-                      float pos, int N, Colour colA, Colour colB)
+    // v0.8.3: deal8-CI -- dunkle Walnuss-Planke mit Maserung und Glanz-Sweep,
+    // 1:1 aus Deal8 uebernommen (Seeds 11/23 wie im Original).
+    void paintWood (juce::Graphics& g, juce::Rectangle<float> r, int seed)
     {
-        const float step = (endA - startA) / (float) N;
-        for (int i = 0; i < N; ++i)
-        {
-            const float lit = juce::jlimit (0.f, 1.f, pos * (float) N - (float) i);
-            const float a0 = startA + step * ((float) i + 0.14f), a1 = startA + step * ((float) i + 0.86f);
-            juce::Path seg;
-            seg.addCentredArc (c.x, c.y, rr, rr, 0.f, a0, a1, true);
-            const Colour on = colA.interpolatedWith (colB, (float) i / (float) (N - 1));
-            const auto butt = juce::PathStrokeType::butt;
+        juce::ColourGradient base (juce::Colour (0xff2b170c), r.getX(), 0.0f,
+                                   juce::Colour (0xff4a2a14), r.getRight(), 0.0f, false);
+        base.addColour (0.5, juce::Colour (0xff6a3d1e));
+        g.setGradientFill (base);
+        g.fillRect (r);
 
-            g.setColour (Colour (0xff0d0f11).withAlpha (0.85f));
-            g.strokePath (seg, juce::PathStrokeType (thick * 1.25f, juce::PathStrokeType::curved, butt));
-            g.setColour (on.darker (0.9f).withAlpha (0.35f));
-            g.strokePath (seg, juce::PathStrokeType (thick, juce::PathStrokeType::curved, butt));
-            if (lit > 0.01f)
-            {
-                g.setColour (on.withAlpha (0.28f * lit));
-                g.strokePath (seg, juce::PathStrokeType (thick * 2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-                g.setColour (on.withAlpha (0.35f + 0.65f * lit));
-                g.strokePath (seg, juce::PathStrokeType (thick, juce::PathStrokeType::curved, butt));
-                g.setColour (juce::Colours::white.withAlpha (0.35f * lit));
-                g.strokePath (seg, juce::PathStrokeType (thick * 0.30f, juce::PathStrokeType::curved, butt));
-            }
+        g.saveState();
+        g.reduceClipRegion (r.toNearestInt());
+
+        juce::Random rnd (seed);
+
+        for (int i = 0; i < 80; ++i)
+        {
+            const float x = r.getX() + rnd.nextFloat() * r.getWidth();
+
+            juce::Path p;
+            p.startNewSubPath (x, r.getY());
+            p.quadraticTo (x + (rnd.nextFloat() - 0.5f) * 12.0f, r.getCentreY(),
+                x + (rnd.nextFloat() - 0.5f) * 8.0f, r.getBottom());
+
+            if (rnd.nextBool())
+                g.setColour (juce::Colour (0xff180b04).withAlpha (0.12f + 0.22f * rnd.nextFloat()));
+            else
+                g.setColour (juce::Colour (0xffa86a34).withAlpha (0.10f + 0.10f * rnd.nextFloat()));
+
+            g.strokePath (p, juce::PathStrokeType (0.5f + rnd.nextFloat() * 1.4f));
         }
+
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.14f), r.getX(), 0.0f,
+            juce::Colours::transparentWhite, r.getRight(), 0.0f, false));
+        g.fillRect (r);
+
+        g.restoreState();
     }
 
     // brushed-metal face for the toggle buttons: silver when off, red (#cc0000) when on
@@ -105,57 +121,76 @@ RetroLookAndFeel::RetroLookAndFeel()
 }
 
 void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos,
-                                         float startA, float endA, juce::Slider&)
+                                         float startA, float endA, juce::Slider& slider)
 {
-    const auto area = Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
-    const float size = juce::jmin (area.getWidth(), area.getHeight());
-    const auto sq = Rectangle<float> (size, size).withCentre (area.getCentre());
-    const auto c = sq.getCentre();
-    const float R = size * 0.5f;
+    // v0.8.3: bunte deal8-Knobs -- dunkler Koerper, Tick-Ring aussen und ein
+    // pro Regler eigenes Akzent-Kapell (ueber thumbColourId). 1:1 aus Deal8;
+    // das LED-Ring-Design der 0.8.x ist damit abgeloest.
+    const float textH = (float) juce::jmax (13, slider.getTextBoxHeight());
+    const float knobH = (float) h - textH;
+    // Vorhalt fuer den Tick-Ring: 4 px Luecke + 7 px langer Tick + Rand
+    const float r = juce::jmax (8.f, juce::jmin ((float) w, knobH) * 0.5f - 15.f);
+    const auto c = juce::Point<float> ((float) x + (float) w * 0.5f, (float) y + knobH * 0.5f);
 
-    g.setColour (ink.withAlpha (0.7f));
+    const auto  accent = slider.findColour (juce::Slider::thumbColourId);
+    const float angle  = startA + pos * (endA - startA);
+    const float twoPi  = 6.28318530717958647692f;
+
     for (int i = 0; i <= 10; ++i)
     {
         const float a = startA + (endA - startA) * (float) i / 10.f;
-        const float r1 = R * 0.84f;
-        const float r2 = R * ((i % 5 == 0) ? 1.0f : 0.92f);
-        g.drawLine (c.x + std::sin (a) * r1, c.y - std::cos (a) * r1,
-                    c.x + std::sin (a) * r2, c.y - std::cos (a) * r2,
+        const float len = (i % 5 == 0) ? 7.f : 4.5f;
+        const auto  dir = juce::Point<float> (std::sin (a), -std::cos (a));
+
+        g.setColour (ink.withAlpha (0.85f));
+        g.drawLine (juce::Line<float> (c + dir * (r + 4.f), c + dir * (r + 4.f + len)),
                     (i % 5 == 0) ? 1.8f : 1.1f);
     }
 
-    drawLedRing (g, c, R * 0.715f, R * 0.085f, startA, endA, pos, 21,
-                 Colour (0xffcccccc), Colour (0xffcc0000));   // aus silbergrau, voll aufgedreht knallrot
+    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.fillEllipse (c.x - r + 2.5f, c.y - r + 4.f, 2.f * r, 2.f * r);
 
-    const float knobR = R * 0.54f;   // slightly smaller: room for the LED ring
+    g.setGradientFill (juce::ColourGradient (Colour (0xff3a322b), c.x - r * 0.5f, c.y - r * 0.6f,
+                                             Colour (0xff0d0b09), c.x + r * 0.7f, c.y + r * 0.8f, false));
+    g.fillEllipse (c.x - r, c.y - r, 2.f * r, 2.f * r);
 
-    g.setColour (juce::Colours::black.withAlpha (0.45f));
-    g.fillEllipse (Rectangle<float> (knobR * 2.15f, knobR * 2.15f).withCentre ({ c.x, c.y + size * 0.03f }));
+    g.setColour (juce::Colours::white.withAlpha (0.09f));
+    for (int i = 0; i < 48; ++i)
+    {
+        const float a = twoPi * (float) i / 48.f;
+        const auto  dir = juce::Point<float> (std::sin (a), -std::cos (a));
+        g.drawLine (juce::Line<float> (c + dir * (r * 0.88f), c + dir * (r * 0.99f)), 1.4f);
+    }
 
-    g.setGradientFill (juce::ColourGradient (Colour (0xff565a5c), c.x, c.y - knobR,
-                                             Colour (0xff131415), c.x, c.y + knobR, false));
-    g.fillEllipse (Rectangle<float> (knobR * 2.f, knobR * 2.f).withCentre (c));
+    g.setColour (juce::Colours::white.withAlpha (0.18f));
+    g.drawEllipse (c.x - r + 0.5f, c.y - r + 0.5f, 2.f * r - 1.f, 2.f * r - 1.f, 1.f);
 
-    const float capR = knobR * 0.90f;   // graphite body, one dark glossy cap
+    const float rf = r * 0.80f;
+    g.setGradientFill (juce::ColourGradient (Colour (0xff55493f), c.x - rf * 0.35f, c.y - rf * 0.4f,
+                                             Colour (0xff1a1511), c.x + rf * 0.8f, c.y + rf * 0.9f, true));
+    g.fillEllipse (c.x - rf, c.y - rf, 2.f * rf, 2.f * rf);
 
-    g.setGradientFill (juce::ColourGradient (Colour (0xff3e4245), c.x - capR * 0.4f, c.y - capR,
-                                             Colour (0xff0a0b0c), c.x + capR * 0.3f, c.y + capR, true));
-    g.fillEllipse (Rectangle<float> (capR * 2.f, capR * 2.f).withCentre (c));
+    const float rc = r * 0.44f;   // farbiges Mittelkapell: helle Kante oben links, dunkle unten rechts
+    g.setGradientFill (juce::ColourGradient (accent.brighter (0.5f), c.x - rc * 0.6f, c.y - rc * 0.7f,
+                                             accent.darker (0.6f), c.x + rc * 0.7f, c.y + rc * 0.8f, false));
+    g.fillEllipse (c.x - rc, c.y - rc, 2.f * rc, 2.f * rc);
+    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.drawEllipse (c.x - rc, c.y - rc, 2.f * rc, 2.f * rc, 1.2f);
+    g.setColour (juce::Colours::white.withAlpha (0.30f));
+    g.fillEllipse (c.x - rc * 0.55f, c.y - rc * 0.78f, rc * 0.8f, rc * 0.36f);
 
-    g.setColour (juce::Colours::white.withAlpha (0.10f));
-    g.fillEllipse (Rectangle<float> (capR * 1.1f, capR * 0.7f).withCentre ({ c.x - capR * 0.3f, c.y - capR * 0.5f }));
-    g.setColour (juce::Colours::white.withAlpha (0.16f));
-    g.drawEllipse (Rectangle<float> (capR * 2.f, capR * 2.f).withCentre (c), 1.0f);
-    g.setColour (Colour (0xff000000).withAlpha (0.55f));
-    g.drawEllipse (Rectangle<float> (capR * 2.f - 1.2f, capR * 2.f - 1.2f).withCentre (c), 1.0f);
+    const auto dir = juce::Point<float> (std::sin (angle), -std::cos (angle));
 
-    const float a = startA + pos * (endA - startA);
-    juce::Path p;
-    p.startNewSubPath (c.x + std::sin (a) * capR * 0.22f, c.y - std::cos (a) * capR * 0.22f);
-    p.lineTo          (c.x + std::sin (a) * capR * 0.92f, c.y - std::cos (a) * capR * 0.92f);
-    g.setColour (cream);
-    g.strokePath (p, juce::PathStrokeType (juce::jmax (2.2f, size * 0.030f),
-                                           juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    juce::Path pointer;
+    pointer.startNewSubPath (c + dir * (r * 0.50f));
+    pointer.lineTo          (c + dir * (r * 0.90f));
+
+    g.setColour (juce::Colours::black.withAlpha (0.4f));
+    g.strokePath (pointer, juce::PathStrokeType (4.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
+                  juce::AffineTransform::translation (0.8f, 1.2f));
+
+    g.setColour (Colour (0xfff3ead0));   // creme Zeiger wie in Deal8
+    g.strokePath (pointer, juce::PathStrokeType (3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 void RetroLookAndFeel::drawToggleButton (Graphics& g, juce::ToggleButton& b, bool highlighted, bool)
@@ -186,6 +221,11 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
         k.slider.setColour (juce::Slider::textBoxTextColourId, ink);
         k.slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
         k.slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+
+        // v0.8.3: bunte deal8-Knobs -- jeder Regler eine eigene Akzentfarbe
+        // (VOICE=Orange, SOURCE=Gelb, DRIVE=Rot, SAT=Lila, SIBILANTS=Teal, OUT=Silber)
+        static const Colour knobAccents[6] = { orangeCol, mustardCol, redCol, purpleCol, tealCol, silverCol };
+        k.slider.setColour (juce::Slider::thumbColourId, knobAccents[i]);
 
         k.label.setText (defs[i].name, juce::dontSendNotification);
         k.label.setJustificationType (juce::Justification::centred);
@@ -233,18 +273,31 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
         addAndMakeVisible (switches[i].label);
     }
 
-    // INTERN und EXTERN schliessen sich gegenseitig aus (reagiert nur auf "an")
+    // INTERN und EXTERN schliessen sich gegenseitig aus UND koennen nie beide
+    // aus sein (v0.8.3): schaltet man einen von beiden ab, springt der andere
+    // automatisch an. setValueNotifyingHost nur bei echter Aenderung, damit
+    // kein Rueckkopplungs-Zirkel entsteht.
     switches[2].button.onStateChange = [this]
     {
-        if (switches[2].button.getToggleState())
-            if (auto* p = proc.apvts.getParameter ("extern"))
-                p->setValueNotifyingHost (0.f);
+        if (auto* other = proc.apvts.getParameter ("extern"))
+        {
+            const bool on      = switches[2].button.getToggleState();
+            const bool otherOn = other->getValue() > 0.5f;
+
+            if (on ? otherOn : ! otherOn)
+                other->setValueNotifyingHost (on ? 0.f : 1.f);
+        }
     };
     switches[3].button.onStateChange = [this]
     {
-        if (switches[3].button.getToggleState())
-            if (auto* p = proc.apvts.getParameter ("synth"))
-                p->setValueNotifyingHost (0.f);
+        if (auto* other = proc.apvts.getParameter ("synth"))
+        {
+            const bool on      = switches[3].button.getToggleState();
+            const bool otherOn = other->getValue() > 0.5f;
+
+            if (on ? otherOn : ! otherOn)
+                other->setValueNotifyingHost (on ? 0.f : 1.f);
+        }
     };
 
     keyboard.setWantsKeyboardFocus (false);
@@ -261,6 +314,13 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     setResizeLimits (480, 322, 1280, 860);
     getConstrainer()->setFixedAspectRatio (640.0 / 430.0);
     setSize (640, 430);
+
+    // v0.8.3: Sicherheitsnetz nach dem State-Restore -- INTERN/EXTERN duerfen
+    // nie beide aus sein; trifft das doch zu (alter Song-State), erzwingt INTERN.
+    if (proc.apvts.getRawParameterValue ("synth")->load() < 0.5f
+        && proc.apvts.getRawParameterValue ("extern")->load() < 0.5f)
+        if (auto* param = proc.apvts.getParameter ("synth"))
+            param->setValueNotifyingHost (1.f);
 
     timerCallback();
     startTimerHz (30);
@@ -292,7 +352,7 @@ void TalkerEditor::resized()
     b.removeFromLeft (wood);
     b.removeFromRight (wood);
 
-    headerArea = b.removeFromTop ((int) (64.f * s));
+    headerArea = b.removeFromTop ((int) (74.f * s));   // v0.8.3: Platz fuer Farb-Linie + groesseres Logo
     keyboard.setBounds (b.removeFromBottom ((int) (120.f * s)).reduced ((int) (10.f * s), (int) (8.f * s)));
     keyboard.setKeyWidth (22.f * s);
 
@@ -300,12 +360,13 @@ void TalkerEditor::resized()
     auto switchRow = grid.removeFromBottom ((int) (32.f * s));
 
     const int colW = grid.getWidth() / 6;
-    // Dial maximal gross (breitenlimitiert), Label/Readout direkt dran, Block vertikal zentriert
+    // Dial maximal gross (breitenlimitiert), Label/Readout direkt dran;
+    // v0.8.3: Block sitzt dichter unter dem Header (Abstand halbiert)
     const int labelH = (int) (13.f * s);
     const int txtH   = (int) (13.f * s);   // Readout direkt am Dial gezogen
     const int dialD  = juce::jmin (colW - (int) (6.f * s), grid.getHeight() - labelH - txtH);
     const int blockH = labelH + dialD + txtH;
-    const int yOff   = (grid.getHeight() - blockH) * 3 / 4;   // Block naeher an den Knuepfen (Abstand halbiert)
+    const int yOff   = (grid.getHeight() - blockH) * 1 / 2;
     for (size_t i = 0; i < knobs.size(); ++i)
     {
         auto c = Rectangle<int> (grid.getX() + (int) i * colW, grid.getY() + yOff, colW, blockH)
@@ -341,66 +402,47 @@ void TalkerEditor::paint (Graphics& g)
 {
     const float s = (float) getWidth() / 640.f;
     const auto all = getLocalBounds().toFloat();
-    const float wood = 18.f * s;
+    const float cheek = 18.f * s;
+    const float W = all.getWidth(), H = all.getHeight();
 
-    g.fillAll (Colour (0xff120f0c));
+    // v0.8.3: deal8-CI -- dunkle Walnuss-Planken an den Seiten, dazwischen der
+    // helle Verlauf; der duenne Innenrahmen der 0.8.x ist entfallen.
+    paintWood (g, { 0.f, 0.f, cheek, H }, 11);
+    paintWood (g, { W - cheek, 0.f, cheek, H }, 23);
 
-    // wood grain: a gently waving line across (or down) the panel
-    auto woodGrain = [&] (juce::Random& rnd, Rectangle<float> r, bool vertical)
-    {
-        juce::Path grain;
-        if (vertical)
-        {
-            grain.startNewSubPath (r.getX(), r.getY());
-            for (float y = r.getY(); y < r.getBottom(); y += 30.f * s)
-                grain.lineTo (r.getX() + (rnd.nextFloat() - 0.5f) * 4.f * s, y);
-            grain.lineTo (r.getX(), r.getBottom());
-        }
-        else
-        {
-            grain.startNewSubPath (r.getX(), r.getY());
-            for (float x = r.getX(); x < r.getRight(); x += 30.f * s)
-                grain.lineTo (x, r.getY() + (rnd.nextFloat() - 0.5f) * 4.f * s);
-            grain.lineTo (r.getRight(), r.getY());
-        }
-        g.setColour (grainCol.withAlpha (0.08f + 0.14f * rnd.nextFloat()));
-        g.strokePath (grain, juce::PathStrokeType ((0.6f + rnd.nextFloat() * 1.4f) * s,
-                                                   juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    };
-    auto drawWood = [&] (juce::Random& rnd, Rectangle<float> r)   // hell getoente Seitenbretter, vertikale Maserung
-    {
-        g.setGradientFill (juce::ColourGradient (sideCol1, r.getX(), 0.f, sideCol2, r.getRight(), 0.f, false));
-        g.fillRect (r);
-        for (float x = r.getX() + 1.f * s; x < r.getRight(); x += 3.f * s)
-            woodGrain (rnd, Rectangle<float> (x, r.getY(), 0.f, r.getHeight()), true);
-        g.setColour (juce::Colours::black.withAlpha (0.35f));
-        g.drawRect (r, 1.f);
-    };
-    juce::Random rndWood (42);
-    drawWood (rndWood, all.withWidth (wood));
-    drawWood (rndWood, all.withLeft (all.getRight() - wood));
+    const auto face = all.reduced (cheek, 0.f);
 
-    const auto face = all.reduced (wood, 0.f);
-    g.setColour (faceCol);   // Holzplatte #ffffcc
+    g.setGradientFill (juce::ColourGradient (panelTop, 0.f, 0.f, panelBottom, 0.f, H, false));
     g.fillRect (face);
-    {   // horizontale Holzmaserung ueber die ganze Platte
-        juce::Random rnd (7);
-        for (float y = face.getY() + 2.f * s; y < face.getBottom(); y += 3.f * s)
-            woodGrain (rnd, Rectangle<float> (face.getX(), y, face.getWidth(), 0.f), false);
-    }
-    g.setColour (ink.withAlpha (0.30f));
-    g.drawRect (face.reduced (4.f * s), 1.2f);
 
-    // header
+    g.setColour (juce::Colours::black.withAlpha (0.7f));
+    g.fillRect (face.getX(), 0.f, 2.5f * s, H);
+    g.fillRect (face.getRight() - 2.5f * s, 0.f, 2.5f * s, H);
+    g.setColour (juce::Colours::white.withAlpha (0.5f));
+    g.fillRect (face.getX() + 2.5f * s, 0.f, 1.f * s, H);
+
+    // Farb-Linie oben (deal8): Orange/Braun/Gelb, bündig, so dick wie die Planken
+    g.setColour (orangeCol);
+    g.fillRect (face.getX() + 2.5f * s, 0.f, face.getWidth() - 5.f * s, 8.f * s);
+    g.setColour (brownCol);
+    g.fillRect (face.getX() + 2.5f * s, 8.f * s, face.getWidth() - 5.f * s, 4.5f * s);
+    g.setColour (mustardCol);
+    g.fillRect (face.getX() + 2.5f * s, 12.5f * s, face.getWidth() - 5.f * s, 4.f * s);
+    g.setColour (juce::Colours::black.withAlpha (0.25f));
+    g.fillRect (face.getX() + 2.5f * s, 16.5f * s, face.getWidth() - 5.f * s, 1.5f * s);
+
+    // header: Logo unter der Farb-Linie, groesser und aus der Ecke gerueckt
     const auto h = headerArea.toFloat();
-    const auto titleArea = Rectangle<float> (h.getX() + 18.f * s, h.getY() + 2.f * s, 340.f * s, 60.f * s);
-    g.setFont (titleFont (55.f * s));   // Campana, gefuellt (kein Outline mehr), ~30 % groesser
+    const float barH = 18.f * s;
+    const auto titleArea = Rectangle<float> (h.getX() + 10.f * s, h.getY() + barH - 2.f * s,
+                                             350.f * s, h.getHeight() - barH + 2.f * s);
+    g.setFont (titleFont (64.f * s));   // Campana, gefuellt
     g.setColour (ink);
     g.drawText ("TAWKR", titleArea, juce::Justification::centredLeft, false);
 
     // Pegel-Kasten: schwarze Segment-Anzeige; die 3 LEDs als Kaestchen derselben
     // Anzeige-Familie (VOICED gruen / UNVOICED rot / CARRIER amber)
-    const auto box = Rectangle<float> (h.getRight() - 238.f * s, h.getY() + 6.f * s, 226.f * s, 52.f * s);
+    const auto box = Rectangle<float> (h.getRight() - 238.f * s, h.getY() + 20.f * s, 226.f * s, 52.f * s);   // unter der Farb-Linie
     g.setColour (Colour (0xff0d0a08));
     g.fillRoundedRectangle (box, 3.f * s);
     g.setColour (juce::Colours::white.withAlpha (0.13f));

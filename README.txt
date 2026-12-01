@@ -3,7 +3,8 @@ TalkerLPC - TAWKR: Talker-style LPC vocoder (VST3, JUCE 8)
 Use:
   1. Put the plugin on the VOCAL track (mic = plugin input = VOICE).
   2. Carrier source: INTERN (on-screen keys / MIDI, default) or EXTERN
-     (sidechain input - the buttons are exclusive). When using EXTERN, mute the
+     (sidechain input - the buttons are exclusive and can never be off both;
+     switching one off turns the other on). When using EXTERN, mute the
      synth track itself so only the sidechain is heard.
   3. Switches, one under each knob, left to right:
      V BYPASS = carrier (with DRIVE + SAT) straight to the output, synth plays

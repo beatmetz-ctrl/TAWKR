@@ -1,9 +1,22 @@
-TAWKR v0.8.2 - ein Sound (Nu Vo), 6 Knopfreiber, Chorus, Campana/Barlow-Fonts
+TAWKR v0.8.3 - ein Sound (Nu Vo), deal8-CI, 6 Knopfreiber, Chorus, Campana/Barlow-Fonts
 
 Drop-in: diese 5 Dateien in dein Source-Verzeichnis kopieren (ersetzen), plus
   Source/fonts/Campana.otf (TAWKR-Titel) und
   Source/fonts/BarlowSemiCondensed-SemiBold.ttf (alles Uebrige), beide OFL.
   CMakeLists benoetigt juce_add_binary_data(TalkerData ...) + TalkerData-Link.
+
+NEU in 0.8.3
+  - deal8-CI: dunkle Walnuss-Planken an den Seiten (paintWood 1:1 aus Deal8),
+    Flaeche als Verlauf #e9e0c6 -> #cfc3a1, Orange/Braun/Gelb-Farb-Linie oben
+    (so dick wie die Planken), duenner Innenrahmen entfallen.
+  - Bunte deal8-Knobs: dunkler Koerper mit Tick-Ring aussen, pro Regler eine
+    eigene Akzentfarbe im Mittelkapell (VOICE=Orange, SOURCE=Gelb, DRIVE=Rot,
+    SAT=Lila, SIBILANTS=Teal, OUT=Silber), creme Zeiger. Das LED-Ring-Design
+    der 0.8.x ist abgeloest.
+  - Logo groesser (64 px) und aus der Ecke gerueckt, unter der Farb-Linie.
+  - Abstand Header -> Regler-Block halbiert.
+  - INTERN/EXTERN koennen nie beide aus sein: schaltet man einen ab, springt
+    der andere an; im Prozessor gilt INTERN als Fallback-Default.
 
 NEU in 0.8.2
   - 6 Knopfreiber, einer unter jedem Regler: V BYPASS (geformter Carrier mit
