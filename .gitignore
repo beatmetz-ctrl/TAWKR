@@ -41,3 +41,6 @@ test/*_out.txt
 test/*.obj
 _ref/
 _tools/
+
+# scratch / working files
+_*

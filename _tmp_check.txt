@@ -1,0 +1,30 @@
+﻿=== program refs in Source ===
+Source\PluginProcessor.cpp:7:    // Robot-Rocket-style retro Talker: single program (Nu Vo) on the LPC engine
+Source\PluginProcessor.h:12://   Sound       : single Nu Vo program (LPC; hidden voice compressor in the core)
+Source\PluginProcessor.h:36:    // single program: keep the host-facing program slots but expose one fixed
+Source\PluginProcessor.h:37:    // "Nu Vo" entry (JUCE hosts want at least one program)
+Source\PluginProcessor.h:38:    int getNumPrograms() override { return 1; }
+Source\PluginProcessor.h:39:    int getCurrentProgram() override { return 0; }
+Source\PluginProcessor.h:40:    void setCurrentProgram (int index) override { juce::ignoreUnused (index); }
+Source\PluginProcessor.h:41:    const juce::String getProgramName (int index) override { return index == 0 ? "Nu Vo" : ""; }
+Source\PluginProcessor.h:42:    void changeProgramName (int, const juce::String&) override {}
+=== TalkBox refs in Source + test + README ===
+Source\TalkerCore.h:290:    // mode 0 = TalkBox (LPC), 1 = NuVo (LPC); consonants 0..1, formant in
+Source\TalkerCore.h:537:            // ref NuVo sibilance shoulder fades after ~6.4 kHz, TalkBox keeps air to 8 kHz
+=== version refs ===
+Source\TalkerCore.h:794:    // would kill the held note right after every note-on (silence bug 0.7.3).
+=== switches refs in editor ===
+375:    addAndMakeVisible (switches[0].button);
+376:    switches[0].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+377:        proc.apvts, "bypass", switches[0].button);
+380:    addAndMakeVisible (switches[1].button);
+381:    switches[1].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+382:        proc.apvts, "synth", switches[1].button);
+385:    addAndMakeVisible (switches[2].button);
+386:    switches[2].button.setButtonText ("MONO");
+387:    switches[2].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+388:        proc.apvts, "mono", switches[2].button);
+423:    switches[0].button.setButtonText (switches[0].button.getToggleState() ? "BYPASS" : "B: ACTIVE");
+424:    switches[1].button.setButtonText (switches[1].button.getToggleState() ? "SOURCE: SYNTH" : "SOURCE: INPUT");
+474:    for (auto& sw : switches)
+570:    const bool synthOn = switches[1].button.getToggleState();

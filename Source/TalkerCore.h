@@ -357,9 +357,12 @@ public:
             dHp[0].highpass (hostSr, fc, 0.5412); dHp[1].highpass (hostSr, fc, 1.3066);
         }
         // dry high band delayed so it lands exactly on top of the vocoded body
-        // (the de-esser's 2 ms lookahead used to sit in front of this delay)
         const int n = std::max (1, getLatencySamples() + 1);
         if ((int) dBuf.size() != n) { dBuf.assign ((size_t) n, 0.f); dPos = 0; }
+        // versteckte Sibilance-Dynamik: schneller Crest-Follower hebt /s/-Spitzen,
+        // stehender Vokal-HF-Anteil liegt etwas tiefer (kein UI)
+        hfFastA = coefFor (0.0005, hostSr); hfFastR = coefFor (0.030, hostSr);
+        hfSlowA = coefFor (0.020, hostSr);  hfSlowR = coefFor (0.150, hostSr);
     }
 
     // meters (updated every analysis hop)
@@ -446,8 +449,15 @@ public:
             const float d = dBuf[(size_t) dPos];
             dBuf[(size_t) dPos] = hf;
             dPos = dPos + 1 == (int) dBuf.size() ? 0 : dPos + 1;
-            y[0] += hfAmt * d;
-            y[1] += hfAmt * d;
+            // Crest-Dynamik: /s/-Spitzen bis +5.5 dB, stehende Vokale ca. -3.5 dB
+            const float a = std::fabs (hf);
+            hfFast += (a - hfFast) * (a > hfFast ? hfFastA : hfFastR);
+            hfSlow += (a - hfSlow) * (a > hfSlow ? hfSlowA : hfSlowR);
+            const float liftT = ramp (hfFast / (hfSlow + 1e-9f), 1.3f, 3.5f);
+            hfLift += (liftT - hfLift) * (liftT > hfLift ? 0.03f : 0.010f);
+            const float hg = 0.67f + 1.21f * hfLift;
+            y[0] += hfAmt * hg * d;
+            y[1] += hfAmt * hg * d;
         }
         outL = y[0];
         outR = y[1];
@@ -459,6 +469,9 @@ private:
     int dPos = 0;
     float hfAmt = 0.f, sibKeep = 1.f, hfFc = 0.f;
     double hfSr = 0.0;
+    // sibilance dynamics state (dry high band, hidden)
+    float hfFast = 0.f, hfSlow = 0.f, hfLift = 0.f;
+    float hfFastA = 0.041f, hfFastR = 6.9e-4f, hfSlowA = 1.04e-3f, hfSlowR = 1.4e-4f;
     struct Chan
     {
         Biquad lpC[2], lpO[3], peak, midPeak, shelf, sibHp, sibLp;

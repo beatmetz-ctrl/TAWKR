@@ -9,12 +9,13 @@
 #include "TalkerCore.h"
 
 //==============================================================================
-// DigiTech Talker clone.
+// TAWKR - retro talker (DigiTech Talker / Robot Rocket school).
 //   Main input  : VOICE (mic / vocal track)
-//   Source      : internal synth (keys) or the optional sidechain input
+//   Source      : INTERN = internal synth (keys) | EXTERN = sidechain input
 //   Sound       : single Nu Vo program (LPC; hidden voice compressor in the core)
-//   Controls    : Voice, Source, Drive, Sat, Sibilants, Out knobs;
-//                 B = bypass, SOURCE = synth/input, MONO = mono synth (lowest note)
+//   Knobs       : Voice, Source, Drive, Sat, Sibilants, Out
+//   Switches    : V BYPASS (carrier straight to out), S BYPASS (dry voice),
+//                 INTERN/EXTERN (exclusive), MONOPHON (lowest note), CHORUS
 //==============================================================================
 namespace talker
 {
@@ -132,7 +133,7 @@ private:
     std::atomic<float> *pVoice = nullptr, *pSource = nullptr,
                        *pSynth = nullptr, *pBypass = nullptr, *pOut = nullptr,
                        *pDrive = nullptr, *pSat = nullptr, *pHigh = nullptr, *pMono = nullptr,
-                       *pChorus = nullptr;
+                       *pChorus = nullptr, *pVByp = nullptr, *pExtern = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TalkerAudioProcessor)
 };

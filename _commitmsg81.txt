@@ -1,0 +1,5 @@
+TAWKR v0.8.1: Defaults an alte Maxima (VOICE/SOURCE/DRIVE/SAT 1.0, Range 1.3),
+SIBILANTS statt HIGH (+6 dB max, Faktor 2x), OUT unveraendert ganz rechts,
+SOURCE 4x Carrier-Gain, DRIVE mehr Obertoene (Pre-Gain 15x, Komp 0.35),
+LED-Ringe #cccccc -> #cc0000, Logo gefuellt statt Outline, horizontale Linien
+entfernt, Dial-Layout verdichtet + groessere Tastatur (120 px).

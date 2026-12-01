@@ -1,0 +1,14 @@
+﻿81df1c5 v0.7.2: rebuild from user drop 14:00 (preset bar kept, grain knob removed in drop), version bump 0.7.1 -> 0.7.2 to end version confusion; installed to Common Files VST3, hash-verified
+a9bcf79 v0.7.1: GRAIN knob, preset bar (6 factory presets + user presets in C:\Users\beatm\AppData\Roaming/TAWKR/Presets), LED-ring knob rendering, setHfPass 7 kHz output, window 640x430; rebuilt from user drop 14:00
+1ebd460 v0.6.0: broadcast voice chain + carrier shaping - voice EQ 300 Hz-10 kHz, radio hard comp (10:1, thr -38 dB, 1 ms attack, +8 dB makeup), auto noise gate (RMS-domain, hold 80 ms); DRIVE + SAT knobs shaping the carrier before the LPC lattice (sidechain AND internal synth); UI 5 knobs; version 0.6.0
+9f7c164 v0.5.2: sibilance + intelligibility tuning - spectral-gated sib detector (quieter, vowel-proof), faster LPC analysis (14ms window / 5ms hop, carrier align 13.5ms), NuVo order 16, NuVo outLPF 9k, less unvoiced noise
+7c80ebd v0.5.0: two-program LPC Talker (Nu Vo + Talk Box), hidden voice compressor, per-program sibilance band, filterbank+wah removed, synth-mute hint
+===STATUS===
+ M CMakeLists.txt
+ M Source/PluginEditor.cpp
+ M Source/PluginEditor.h
+ M Source/PluginProcessor.cpp
+ M Source/PluginProcessor.h
+ M Source/TalkerCore.h
+?? _core_deess.txt
+?? _tmp_gitstat.txt

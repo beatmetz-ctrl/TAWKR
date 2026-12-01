@@ -1,0 +1,55 @@
+﻿git : warning: in the working copy of 'CMakeLists.txt', LF will 
+be replaced by CRLF the next time Git touches it
+In Y:\TLKR\_tools\gitc75.ps1:3 Zeichen:1
++ git add CMakeLists.txt README.txt Source/PluginEditor.cpp 
+Source/Plug ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... G 
+   it touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'README.txt', LF will be replaced 
+by CRLF the next time Git touches it
+warning: in the working copy of 'Source/LIESMICH.txt', LF will be 
+replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/PluginEditor.cpp', LF 
+will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/PluginEditor.h', LF will 
+be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/PluginProcessor.cpp', LF 
+will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/PluginProcessor.h', LF 
+will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/TalkerCore.h', LF will be 
+replaced by CRLF the next time Git touches it
+warning: in the working copy of 'test/harness.cpp', LF will be 
+replaced by CRLF the next time Git touches it
+The following paths are ignored by one of your .gitignore files:
+_tools
+hint: Use -f if you really want to add them.
+hint: Disable this message with "git config set 
+advice.addIgnoredFile false"
+[master f29aa22] v0.7.5: de-esser removed completely (deess/deessauto params, red ring, AUTO button, DSP section gone; dry high band delay now latency+1); MONO = lowest-note priority (lower key steals, releasing it hands back; new harness test); Audiowide font embedded (juce_add_binary_data) - no Impact/system-font dependency; DualKnob replaced by normal HIGH knob; bottom buttons half width x half height, blank, captions below (SOURCE shows SYNTH/INPUT); VOCODER text and NO-VOICE hint removed; version 0.7.4 -> 0.7.5; installed to Common Files VST3, hash-verified
+ 10 files changed, 129 insertions(+), 352 deletions(-)
+ create mode 100644 Source/fonts/Audiowide-Regular.ttf
+f29aa22 v0.7.5: de-esser removed completely (deess/deessauto params, red ring, AUTO button, DSP section gone; dry high band delay now latency+1); MONO = lowest-note priority (lower key steals, releasing it hands back; new harness test); Audiowide font embedded (juce_add_binary_data) - no Impact/system-font dependency; DualKnob replaced by normal HIGH knob; bottom buttons half width x half height, blank, captions below (SOURCE shows SYNTH/INPUT); VOCODER text and NO-VOICE hint removed; version 0.7.4 -> 0.7.5; installed to Common Files VST3, hash-verified
+359b4f5 v0.7.4: MONO bug fixed (setMono reset ran every audio block and killed held notes - only reset on state change now); single program Nu Vo (A button + Talk Box removed, host sees 1 program); HIGH knob max now +12 dB (4x, 0.5 = unity); UI: 3 smaller brushed-metal buttons (silver idle, #cc0000 active), small square AUTO switch with label beside it, uniform dial sizes (DualKnob aligned to other knobs), graphite knobs (no green except VOICED lamp), red DE-ESS ring; version 0.7.3 -> 0.7.4; installed to Common Files VST3, hash-verified
+ M test/harness_out.txt
+?? _core_deess.txt
+?? _tmp_binchk.txt
+?? _tmp_check.txt
+?? _tmp_dl.txt
+?? _tmp_exit.txt
+?? _tmp_git.txt
+?? _tmp_gitc.txt
+?? _tmp_gitc2.txt
+?? _tmp_gitc3.txt
+?? _tmp_gitc75.txt
+?? _tmp_gitstat.txt
+?? _tmp_grep.txt
+?? _tmp_install.txt
+?? _tmp_lines.txt
+?? _tmp_readme.txt
+?? _tmp_tail.txt
+?? _tmp_tools.txt

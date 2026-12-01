@@ -1,0 +1,91 @@
+﻿  50:         const auto lamp = Rectangle<float> (r * 2.f, r * 2.f).withCentre (c);
+  51:         g.setGradientFill (juce::ColourGradient (col.brighter (0.5f).withAlpha (0.25f + 0.75f * brightness),
+  52:                                                  c.x - r * 0.3f, c.y - r * 0.4f,
+  53:                                                  col.darker (0.8f).withAlpha (0.35f + 0.65f * brightness),
+  54:                                                  c.x + r, c.y + r, true));
+  55:         g.fillEllipse (lamp);
+  56:         g.setColour (juce::Colours::white.withAlpha (0.10f + 0.25f * brightness));
+  57:         g.fillEllipse (Rectangle<float> (r * 0.7f, r * 0.45f).withCentre ({ c.x - r * 0.3f, c.y - r * 0.5f }));
+  58:     }
+  59:     // segmented LED arc, lit up to 'pos' (0..1); the segment at the end fades in smoothly
+  60:     void drawLedRing (Graphics& g, juce::Point<float> c, float rr, float thick, float startA, float endA,
+  61:                       float pos, int N, Colour colA, Colour colB)
+  62:     {
+  63:         const float step = (endA - startA) / (float) N;
+  64:         for (int i = 0; i < N; ++i)
+  65:         {
+  66:             const float lit = juce::jlimit (0.f, 1.f, pos * (float) N - (float) i);
+  67:             const float a0 = startA + step * ((float) i + 0.14f), a1 = startA + step * ((float) i + 0.86f);
+  68:             juce::Path seg;
+  69:             seg.addCentredArc (c.x, c.y, rr, rr, 0.f, a0, a1, true);
+  70:             const Colour on = colA.interpolatedWith (colB, (float) i / (float) (N - 1));
+  71:             const auto butt = juce::PathStrokeType::butt;
+  72: 
+  73:             g.setColour (Colour (0xff0d0f11).withAlpha (0.85f));
+  74:             g.strokePath (seg, juce::PathStrokeType (thick * 1.25f, juce::PathStrokeType::curved, butt));
+  75:             g.setColour (on.darker (0.9f).withAlpha (0.35f));
+  76:             g.strokePath (seg, juce::PathStrokeType (thick, juce::PathStrokeType::curved, butt));
+  77:             if (lit > 0.01f)
+  78:             {
+  79:                 g.setColour (on.withAlpha (0.28f * lit));
+  80:                 g.strokePath (seg, juce::PathStrokeType (thick * 2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+  81:                 g.setColour (on.withAlpha (0.35f + 0.65f * lit));
+  82:                 g.strokePath (seg, juce::PathStrokeType (thick, juce::PathStrokeType::curved, butt));
+  83:                 g.setColour (juce::Colours::white.withAlpha (0.35f * lit));
+  84:                 g.strokePath (seg, juce::PathStrokeType (thick * 0.30f, juce::PathStrokeType::curved, butt));
+  85:             }
+  86:         }
+  87:     // brushed-metal face for the toggle buttons: silver when off, red (#cc0000) when on
+  88:     void drawBrushedFace (Graphics& g, juce::Rectangle<float> r, bool on, bool highlighted)
+  89:     {
+  90:         g.setGradientFill (juce::ColourGradient (Colour (on ? 0xffd23030 : 0xffe6e6e6), r.getX(), r.getY(),
+  91:                                                  Colour (on ? 0xff8f0505 : 0xffa4a4a4), r.getX(), r.getBottom(), false));
+  92:         g.fillRoundedRectangle (r, 4.f);
+  93: 
+  94:         g.saveState();
+  95:         g.reduceClipRegion (r.toNearestInt());   // fine horizontal brushing
+  96:         for (float y = r.getY() + 1.5f; y < r.getBottom() - 1.f; y += 2.5f)
+  97:         {
+  98:             g.setColour (juce::Colours::black.withAlpha (0.07f));
+  99:             g.drawLine (r.getX() + 2.f, y, r.getRight() - 2.f, y, 0.8f);
+ 100:             g.setColour (juce::Colours::white.withAlpha (0.06f));
+ 101:             g.drawLine (r.getX() + 2.f, y + 0.8f, r.getRight() - 2.f, y + 0.8f, 0.8f);
+ 102:         }
+ 103:         g.restoreState();
+ 104: 
+ 105:         g.setColour (Colour (0xff1c1c1c).withAlpha (0.85f));
+ 106:         g.drawRoundedRectangle (r, 4.f, 1.1f);
+ 107:         if (highlighted && ! on)
+ 108:         {
+ 109:             g.setColour (juce::Colours::white.withAlpha (0.35f));
+ 110:             g.drawRoundedRectangle (r.reduced (1.f), 4.f, 0.8f);
+ 111:         }
+ 112:     }
+ 113: }
+ 114: 
+ 115: //==============================================================================
+ 116: RetroLookAndFeel::RetroLookAndFeel()
+ 117: {
+ 118:     setColour (juce::Slider::textBoxTextColourId, ink);
+ 119:     setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+ 120:     setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+ 121:     setColour (juce::Label::textColourId, ink);
+ 122: }
+ 123: 
+ 124: void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos,
+ 125:                                          float startA, float endA, juce::Slider&)
+ 126: {
+ 127:     const auto area = Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
+ 128:     const float size = juce::jmin (area.getWidth(), area.getHeight());
+ 129:     const auto sq = Rectangle<float> (size, size).withCentre (area.getCentre());
+ 130:     const auto c = sq.getCentre();
+ 131:     const float R = size * 0.5f;
+ 132: 
+ 133:     g.setColour (ink.withAlpha (0.7f));
+ 134:     for (int i = 0; i <= 10; ++i)
+ 135:     {
+ 136:         const float a = startA + (endA - startA) * (float) i / 10.f;
+ 137:         const float r1 = R * 0.84f;
+ 138:         const float r2 = R * ((i % 5 == 0) ? 1.0f : 0.92f);
+ 139:         g.drawLine (c.x + std::sin (a) * r1, c.y - std::cos (a) * r1,
+ 140:                     c.x + std::sin (a) * r2, c.y - std::cos (a) * r2,

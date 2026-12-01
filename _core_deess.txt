@@ -1,0 +1,4 @@
+349:    void setHfPass (float fc, float amount, float keepSynthSib)
+368:    void setDeEss (float amount) { deAmt = std::min (1.f, std::max (0.f, amount)); }
+372:    void setDeEssAuto (bool on) { deAuto = on; }
+373:    float deEssReductionDb() const noexcept { return deRed; }   // for the UI ring

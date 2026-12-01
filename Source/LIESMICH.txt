@@ -1,9 +1,22 @@
-TAWKR v0.8.1 - ein Sound (Nu Vo), Chorus, Campana/Barlow-Fonts, keine Hinweistexte
+TAWKR v0.8.2 - ein Sound (Nu Vo), 6 Knopfreiber, Chorus, Campana/Barlow-Fonts
 
 Drop-in: diese 5 Dateien in dein Source-Verzeichnis kopieren (ersetzen), plus
   Source/fonts/Campana.otf (TAWKR-Titel) und
   Source/fonts/BarlowSemiCondensed-SemiBold.ttf (alles Uebrige), beide OFL.
   CMakeLists benoetigt juce_add_binary_data(TalkerData ...) + TalkerData-Link.
+
+NEU in 0.8.2
+  - 6 Knopfreiber, einer unter jedem Regler: V BYPASS (geformter Carrier mit
+    Drive + Sat direkt auf den Ausgang - Synth spielt wie ein reiner Synth),
+    S BYPASS (trockene Stimme, gewinnt gegen V BYPASS), INTERN und EXTERN
+    (exklusive Carrier-Quelle, klick schaltet den anderen aus), MONOPHON,
+    CHORUS.
+  - Buttons 25 % schmaler als die 4er-Variante, je zentriert unter der
+    Regler-Spalte, Beschriftung darunter.
+  - Versteckte Sibilance-Dynamik: /s/-Spitzen bis +5.5 dB, stehender Vokal-HF
+    ca. -3.5 dB (Crest-Follower, schnell 0.5 ms / langsam 150 ms).
+  - Regler-Block sitzt naeher an den Knuepfen, Readouts direkt am Dial,
+    Logo ~30 % groesser.
 
 NEU in 0.8.1
   - Defaults = alte Maximalwerte: VOICE/SOURCE/DRIVE/SAT stehen auf 1.0, die

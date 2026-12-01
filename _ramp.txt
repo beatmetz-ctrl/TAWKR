@@ -1,0 +1,10 @@
+﻿
+> Y:\TLKR\Source\TalkerCore.h:16:inline float ramp (float x, 
+float lo, float hi) noexcept
+  Y:\TLKR\Source\TalkerCore.h:17:{
+  Y:\TLKR\Source\TalkerCore.h:18:    const float t = std::min 
+(1.0f, std::max (0.0f, (x - lo) / (hi - lo)));
+  Y:\TLKR\Source\TalkerCore.h:19:    return t * t * (3.0f - 2.0f 
+* t);
+
+

@@ -1,0 +1,16 @@
+v0.8.2: 6 switches (V/S bypass, intern/extern exclusive), hidden sibilance dynamics, layout tuning
+
+- Switch row: one blank switch under each knob (25% narrower than before),
+  labels underneath: V BYPASS, S BYPASS, INTERN, EXTERN, MONOPHON, CHORUS.
+- V BYPASS: shaped carrier (drive + sat stay in) straight to the output -
+  synth plays like a plain synth; core pauses. S BYPASS (dry voice) wins.
+- INTERN/EXTERN are exclusive (onStateChange, setValueNotifyingHost);
+  useSynth = synth && !extern, extern feeds the sidechain exclusively.
+- Hidden sibilance dynamics on the dry HF path: fast/slow crest follower
+  (0.5/150 ms) lifts /s/ transients up to +5.5 dB, steady vowel top end
+  sits ca. -3.5 dB. No UI.
+- Layout: knob block closer to the switches (gap halved), readouts pulled
+  up to the dials (13 px), logo ~30% bigger (55 px Campana, 340 px area).
+- README/LIESMICH updated for 0.8.2; binchk/inst tools bumped to 0.8.2.
+- Build BUILD-EXIT 0; harness + stress green (staleness 14.1 ms, gate 29.9 dB,
+  envelope corr 0.961-0.998, no NaN); installed copy hash-verified.

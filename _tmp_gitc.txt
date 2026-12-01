@@ -1,0 +1,16 @@
+﻿git : warning: in the working copy of 'CMakeLists.txt', LF will be replaced by CRLF the next time Git touches it
+In Y:\TLKR\_tools\gitc74a.ps1:3 Zeichen:1
++ git add CMakeLists.txt Source/PluginEditor.cpp Source/PluginEditor.h  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'Source/PluginEditor.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/PluginEditor.h', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/PluginProcessor.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/PluginProcessor.h', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/TalkerCore.h', LF will be replaced by CRLF the next time Git touches it
+[master 37d4fff] v0.7.3: monophonic-mode UI button + PolySaw.setMono; HIGH knob x2 mapping (max +6 dB, default 0.5 = unity); softer de-esser (6:1, AUTO offset 27, max 7 dB); abrupt ADSR release; broadcast chain + carrier align retained; presets fully removed; wood-grain UI 620x460; version 0.7.3
+ 6 files changed, 140 insertions(+), 337 deletions(-)
+37d4fff v0.7.3: monophonic-mode UI button + PolySaw.setMono; HIGH knob x2 mapping (max +6 dB, default 0.5 = unity); softer de-esser (6:1, AUTO offset 27, max 7 dB); abrupt ADSR release; broadcast chain + carrier align retained; presets fully removed; wood-grain UI 620x460; version 0.7.3
+81df1c5 v0.7.2: rebuild from user drop 14:00 (preset bar kept, grain knob removed in drop), version bump 0.7.1 -> 0.7.2 to end version confusion; installed to Common Files VST3, hash-verified

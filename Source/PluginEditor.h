@@ -52,7 +52,7 @@ private:
     };
 
     std::array<Knob, 6> knobs;       // voice, source, drive, sat, high, out
-    std::array<Switch, 4> switches;  // [0] bypass (B), [1] synth source, [2] mono, [3] chorus
+    std::array<Switch, 6> switches;  // [0] v bypass, [1] s bypass, [2] intern, [3] extern, [4] mono, [5] chorus
     juce::MidiKeyboardComponent keyboard;
 
     juce::Rectangle<int> headerArea;

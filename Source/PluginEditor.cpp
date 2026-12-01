@@ -197,25 +197,31 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
         k.att = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, defs[i].id, k.slider);
     }
 
-    // B: bypass
+    // [0] V BYPASS: geformter Carrier direkt auf den Ausgang (Synth als reiner Synth)
     switches[0].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
-        proc.apvts, "bypass", switches[0].button);
+        proc.apvts, "voiceBypass", switches[0].button);
 
-    // source: internal synth or sidechain input
+    // [1] S BYPASS: trockene Stimme durch
     switches[1].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
-        proc.apvts, "synth", switches[1].button);
+        proc.apvts, "bypass", switches[1].button);
 
-    // mono: internal synth plays lowest-note priority (see PolySaw)
+    // [2] INTERN / [3] EXTERN: exklusive Carrier-Quelle
     switches[2].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
-        proc.apvts, "mono", switches[2].button);
-
-    // chorus: Juno-style fixed chorus, on/off only
+        proc.apvts, "synth", switches[2].button);
     switches[3].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
-        proc.apvts, "chorus", switches[3].button);
+        proc.apvts, "extern", switches[3].button);
+
+    // [4] MONOPHON: internes Synth mit Lowest-Note-Priority (siehe PolySaw)
+    switches[4].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        proc.apvts, "mono", switches[4].button);
+
+    // [5] CHORUS: Juno-artiger Fix-Chorus, nur AN/AUS
+    switches[5].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        proc.apvts, "chorus", switches[5].button);
 
     // die Knuepfe selbst bleiben blank (winzig), die Beschriftung sitzt darunter;
     // der Button-Text dient nur der Barrierefreiheit
-    static const char* const swNames[4] = { "BYPASS", "SOURCE", "MONOPHON", "CHORUS" };
+    static const char* const swNames[6] = { "V BYPASS", "S BYPASS", "INTERN", "EXTERN", "MONOPHON", "CHORUS" };
     for (size_t i = 0; i < switches.size(); ++i)
     {
         switches[i].button.setButtonText (swNames[i]);
@@ -226,6 +232,20 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
         switches[i].label.setInterceptsMouseClicks (false, false);
         addAndMakeVisible (switches[i].label);
     }
+
+    // INTERN und EXTERN schliessen sich gegenseitig aus (reagiert nur auf "an")
+    switches[2].button.onStateChange = [this]
+    {
+        if (switches[2].button.getToggleState())
+            if (auto* p = proc.apvts.getParameter ("extern"))
+                p->setValueNotifyingHost (0.f);
+    };
+    switches[3].button.onStateChange = [this]
+    {
+        if (switches[3].button.getToggleState())
+            if (auto* p = proc.apvts.getParameter ("synth"))
+                p->setValueNotifyingHost (0.f);
+    };
 
     keyboard.setWantsKeyboardFocus (false);
     keyboard.setLowestVisibleKey (36);
@@ -260,10 +280,6 @@ void TalkerEditor::timerCallback()
     smooth (unvoiced, proc.meterUnvoiced.load());
     smooth (carr,     proc.meterCarrier.load());
 
-    // Beschriftung unter SOURCE zeigt den Zustand (der Knopf selbst ist blank)
-    switches[1].label.setText (switches[1].button.getToggleState() ? "SYNTH" : "SC INPUT",
-                               juce::dontSendNotification);
-
     repaint (headerArea);
 }
 
@@ -286,10 +302,10 @@ void TalkerEditor::resized()
     const int colW = grid.getWidth() / 6;
     // Dial maximal gross (breitenlimitiert), Label/Readout direkt dran, Block vertikal zentriert
     const int labelH = (int) (13.f * s);
-    const int txtH   = (int) (16.f * s);
+    const int txtH   = (int) (13.f * s);   // Readout direkt am Dial gezogen
     const int dialD  = juce::jmin (colW - (int) (6.f * s), grid.getHeight() - labelH - txtH);
     const int blockH = labelH + dialD + txtH;
-    const int yOff   = (grid.getHeight() - blockH) / 2;
+    const int yOff   = (grid.getHeight() - blockH) * 3 / 4;   // Block naeher an den Knuepfen (Abstand halbiert)
     for (size_t i = 0; i < knobs.size(); ++i)
     {
         auto c = Rectangle<int> (grid.getX() + (int) i * colW, grid.getY() + yOff, colW, blockH)
@@ -304,16 +320,20 @@ void TalkerEditor::resized()
 
     // Knuepfe: halbe Hoehe x halbe Breite, blank (Zustand = Silber/#cc0000),
     // Beschriftung als Label direkt darunter
-    const int hw = switchRow.getWidth() / 4;   // 4 Knuepfe: je 25 % schmaler
-    const int bw = (hw - (int) (16.f * s)) / 2;   // halbe Breite
-    const int bh = (int) (16.f * s);             // halbe Hoehe
-    for (auto& sw : switches)
+    // Knuepfe: blank, 25 % schmaler als die 4er-Variante, einer je Knopf-Spalte;
+    // Beschriftung als Label direkt darunter
+    const int colW6 = grid.getWidth() / 6;      // gleiche Spalten wie die Drehregler
+    const int bw = colW6 / 2;                   // 25 % schmaler als der 4er-Wert
+    const int bh = (int) (16.f * s);            // halbe Hoehe
+    const int labH = (int) (12.f * s);
+    for (size_t i = 0; i < switches.size(); ++i)
     {
-        auto c = switchRow.removeFromLeft (hw).reduced ((int) (8.f * s), 0);
-        const int cx = c.getX() + c.getWidth() / 2;
-        sw.label.setFont (sansBold (9.5f * s));
-        sw.label.setBounds (c.removeFromBottom ((int) (12.f * s)));
-        sw.button.setBounds (juce::Rectangle<int> (bw, bh).withCentre ({ cx, c.getY() + bh / 2 }));
+        const int cx = grid.getX() + (int) i * colW6 + colW6 / 2;
+        switches[i].label.setFont (sansBold (9.5f * s));
+        switches[i].label.setBounds (grid.getX() + (int) i * colW6,
+                                     switchRow.getBottom() - labH, colW6, labH);
+        switches[i].button.setBounds (juce::Rectangle<int> (bw, bh)
+            .withCentre (juce::Point<int> (cx, switchRow.getBottom() - labH - bh / 2)));
     }
 }
 
@@ -373,8 +393,8 @@ void TalkerEditor::paint (Graphics& g)
 
     // header
     const auto h = headerArea.toFloat();
-    const auto titleArea = Rectangle<float> (h.getX() + 22.f * s, h.getY() + 2.f * s, 260.f * s, 60.f * s);
-    g.setFont (titleFont (42.f * s));   // Campana, gefuellt (kein Outline mehr)
+    const auto titleArea = Rectangle<float> (h.getX() + 18.f * s, h.getY() + 2.f * s, 340.f * s, 60.f * s);
+    g.setFont (titleFont (55.f * s));   // Campana, gefuellt (kein Outline mehr), ~30 % groesser
     g.setColour (ink);
     g.drawText ("TAWKR", titleArea, juce::Justification::centredLeft, false);
 

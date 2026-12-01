@@ -1,0 +1,8 @@
+﻿
+Name                             Length
+----                             ------
+Audiowide-Regular.ttf             69916
+BarlowSemiCondensed-SemiBold.ttf 109772
+Campana.otf                       12768
+
+

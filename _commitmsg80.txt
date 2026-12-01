@@ -1,0 +1,17 @@
+v0.8.0: Juno-chorus, Campana/Barlow fonts, header meter box, no hint texts
+
+- Fonts: Campana for the TAWKR title (outline), Barlow SemiCondensed SemiBold
+  for everything else; Audiowide removed. Embedded via juce_add_binary_data.
+- All hint/help texts removed (PLAY A KEY, NO SOURCE SIGNAL, ...) - no
+  replacement text.
+- Labels: MONO -> MONOPHON, SOURCE state INPUT -> SC INPUT.
+- New CHORUS switch: fixed Juno-style chorus (LFO 0.6 Hz, 15 ms +/- 4 ms,
+  L/R phase offset, no feedback), on/off only, default off, ~10 ms soft
+  bypass, sits after the core before the out gain. Param id "chorus".
+- Bottom row: 4 buttons (BYPASS/SOURCE/MONOPHON/CHORUS), each 25% narrower.
+- Header: level meter + the 3 LEDs (VOICED/UNVOICED/CARRIER) inside one black
+  box drawn in the same segment-LED style.
+- Knob row: headline and value readout tight to the dial, dead space removed,
+  bigger dial.
+- Version 0.8.0 (0x080000). harness/stress green, binchk updated (VER-080,
+  no Audiowide/hint strings), VST3 installed hash-verified.

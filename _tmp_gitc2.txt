@@ -1,0 +1,31 @@
+﻿git : warning: in the working copy of 'CMakeLists.txt', LF will be replaced by CRLF the next time Git touches it
+In Y:\TLKR\_tools\gitc74b.ps1:3 Zeichen:1
++ git add CMakeLists.txt README.txt Source/PluginEditor.cpp Source/Plug ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'README.txt', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/PluginEditor.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/PluginEditor.h', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/PluginProcessor.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/PluginProcessor.h', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Source/TalkerCore.h', LF will be replaced by CRLF the next time Git touches it
+The following paths are ignored by one of your .gitignore files:
+_tools
+hint: Use -f if you really want to add them.
+hint: Disable this message with "git config set advice.addIgnoredFile false"
+[master e38d985] v0.7.4: MONO bug fixed (setMono reset ran every audio block and killed held notes - only reset on state change now); single program Nu Vo (A button + Talk Box removed, host sees 1 program); HIGH knob max now +12 dB (4x, 0.5 = unity); UI: 3 smaller brushed-metal buttons (silver idle, #cc0000 active), small square AUTO switch with label beside it, uniform dial sizes (DualKnob aligned to other knobs), graphite knobs (no green except VOICED lamp), red DE-ESS ring; version 0.7.3 -> 0.7.4; installed to Common Files VST3, hash-verified
+ 7 files changed, 117 insertions(+), 135 deletions(-)
+e38d985 v0.7.4: MONO bug fixed (setMono reset ran every audio block and killed held notes - only reset on state change now); single program Nu Vo (A button + Talk Box removed, host sees 1 program); HIGH knob max now +12 dB (4x, 0.5 = unity); UI: 3 smaller brushed-metal buttons (silver idle, #cc0000 active), small square AUTO switch with label beside it, uniform dial sizes (DualKnob aligned to other knobs), graphite knobs (no green except VOICED lamp), red DE-ESS ring; version 0.7.3 -> 0.7.4; installed to Common Files VST3, hash-verified
+37d4fff v0.7.3: monophonic-mode UI button + PolySaw.setMono; HIGH knob x2 mapping (max +6 dB, default 0.5 = unity); softer de-esser (6:1, AUTO offset 27, max 7 dB); abrupt ADSR release; broadcast chain + carrier align retained; presets fully removed; wood-grain UI 620x460; version 0.7.3
+ M Source/LIESMICH.txt
+?? _core_deess.txt
+?? _tmp_binchk.txt
+?? _tmp_check.txt
+?? _tmp_gitc.txt
+?? _tmp_gitc2.txt
+?? _tmp_gitstat.txt
+?? _tmp_install.txt
+?? _tmp_lines.txt
+?? _tmp_readme.txt

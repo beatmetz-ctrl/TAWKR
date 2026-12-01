@@ -30,6 +30,8 @@ TalkerAudioProcessor::TalkerAudioProcessor()
     pHigh    = apvts.getRawParameterValue ("high");
     pMono      = apvts.getRawParameterValue ("mono");
     pChorus    = apvts.getRawParameterValue ("chorus");
+    pVByp      = apvts.getRawParameterValue ("voiceBypass");
+    pExtern    = apvts.getRawParameterValue ("extern");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::createLayout()
@@ -51,6 +53,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "high", 1 }, "Sibilants",
                juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.5f));   // 0.5 = dry top end at unity
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "synth", 1 }, "Internal Synth", true));
+    l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "extern", 1 }, "External Carrier", false));
+    l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "voiceBypass", 1 }, "Voice Bypass", false));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "bypass", 1 }, "Bypass", false));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "mono", 1 }, "Mono Synth", false));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "chorus", 1 }, "Chorus", false));
@@ -101,8 +105,10 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // synthetic sibilance noise only 30%.  SIBILANTS knob: 0.5 = dry top end at unity,
     // 1.0 = +6 dB (2x), 0.25 = fully faded out.
     core.setHfPass (7000.f, 2.0f * pHigh->load(), 0.3f);
-    const bool useSynth = pSynth->load() > 0.5f;
+    const bool externOn = pExtern->load() > 0.5f;   // EXTERN: nur die Sidechain speist den Vocoder
+    const bool useSynth = pSynth->load() > 0.5f && ! externOn;
     const bool bypassed = pBypass->load() > 0.5f;
+    const bool vBypass  = pVByp->load() > 0.5f;     // V BYPASS: geformter Carrier direkt auf den Ausgang
     const float vGain = 2.f * pVoice->load();
     const float sGain = 4.f * pSource->load();   // doppelter Wirkbereich: SOURCE drueckt deutlich auf den Carrier (Synth + SC)
     outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
@@ -149,8 +155,18 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         cPeak = juce::jmax (cPeak, std::abs (c0), std::abs (c1));
 
         float y0 = 0.f, y1 = 0.f;
-        core.process (v, c0, c1, y0, y1);
-        if (bypassed) { y0 = v; y1 = v; }   // pedal bypass: dry voice through
+        if (vBypass)
+        {
+            // V BYPASS: Carrier (inkl. Drive + Sat) direkt auf den Ausgang - der
+            // Synth spielt sich wie ein simpler Synth; der Vocoder-Kern pausiert.
+            y0 = core.shapeC (c0);
+            y1 = core.shapeC (c1);
+        }
+        else
+        {
+            core.process (v, c0, c1, y0, y1);
+        }
+        if (bypassed) { y0 = v; y1 = v; }   // S BYPASS: trockene Stimme durch (gewinnt gegen V BYPASS)
 
         // Juno-Style-Chorus nach dem Core, vor dem Out-Gain; fest verdrahtet,
         // nur AN/AUS. Soft-Bypass blendet den Wet-Anteil in ~10 ms ein/aus.
