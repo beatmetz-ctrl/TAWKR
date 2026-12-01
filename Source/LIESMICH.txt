@@ -1,42 +1,30 @@
-TAWKR v3 - HIGH/DE-ESS-Regler, LED-Ringe, Preset-Leiste
+TAWKR v0.7.4 - ein Sound (Nu Vo), HIGH/DE-ESS-Regler, MONO gefixt
 
 Drop-in: diese 5 Dateien in dein Source-Verzeichnis kopieren (ersetzen), CMake unveraendert:
   TalkerCore.h, PluginProcessor.h, PluginProcessor.cpp, PluginEditor.h, PluginEditor.cpp
-Basis: dein PluginProcessor_dbe241.cpp / _61b90a.h und der gruene Editor (PluginEditor_bebb1b.cpp).
-Wenn dein Editor inzwischen anders aussieht, sag Bescheid, dann uebertrage ich die Aenderungen dorthin.
 
-HIGH + DE-ESS (neuer 6. Regler mit Ring)
+NEU in 0.7.4
+  - Nur noch ein Sound: der A-Button (Programmwechsel) und die Talk-Box-Variante sind raus.
+    Unten: BYPASS (B), SOURCE, MONO.
+  - MONO gefixt (0.7.3 tat MONO gar nichts mehr: der Reset lief in jedem Audio-Block).
+  - HIGH-Regler: Max-Stellung ist jetzt +12 dB (vorher +6 dB). 0.5 bleibt Unity.
+  - Buttons: gebuerstetes Silber, aktiv rot (#cc0000). Reglerkoerper Graphit statt gruener Bakelit,
+    DE-ESS-Ring rot. Gruen leuchtet nur noch die VOICED-Lampe. Presets sind entfernt.
+
+HIGH + DE-ESS (6. Regler mit Ring)
   Gemeint ist das trockene Oberband (ueber 7 kHz), das wir an der Stimme vorbei durchlassen.
-  Innerer Knopf HIGH (amber): wie viel davon beigemischt wird. 100 = wie bisher (Unity, lauter geht es nicht), 0 = aus.
-  Aeusserer Ring DE-ESS (tuerkis/blau): wie stark dieses Oberband bei lauten s/k/t heruntergezogen wird.
-    0 = aus. Schwelle faellt von ca. -26 dBFS (wenig) bis -52 dBFS (voll), Verhaeltnis 8:1,
+  Innerer Knopf HIGH (amber): wie viel davon beigemischt wird. 0.5 = Unity, 1.0 = +12 dB, 0 = aus.
+  Aeusserer Ring DE-ESS (rot): wie stark dieses Oberband bei lauten s/k/t heruntergezogen wird.
+    0 = aus. Schwelle faellt von ca. -32 dBFS (wenig) bis -50 dBFS (voll), Verhaeltnis 6:1,
     Detektor schaut 2 ms voraus, damit schon der Anfang des Bursts gedaempft wird.
-  AUTO-Taste (unter dem Regler, Parameter "deessauto", Default aus):
+  AUTO-Taste (kleines Viereck unter dem Regler, Parameter "deessauto", Default aus):
     aus  = Ring manuell, unabhaengig von HIGH (wie oben).
-    an   = Automatik: Schwelle folgt dem laufenden Sprachpegel (24 dB darunter, 8:1, nie mehr als 10 dB Absenkung),
-           funktioniert also bei jedem Eingangspegel. Der Ring ist dann nicht ziehbar und zeigt live,
-           wie stark gerade abgesenkt wird (voller Ring = 12 dB). Gemessen am Testmaterial: im Mittel
-           ca. 1.2 dB Absenkung, bei stimmlosen Konsonanten bis 10 dB.
+    an   = Automatik: Schwelle folgt dem laufenden Sprachpegel (27 dB darunter, 6:1, nie mehr
+           als 7 dB Absenkung), funktioniert also bei jedem Eingangspegel. Der Ring ist dann
+           nicht ziehbar und zeigt live, wie stark gerade abgesenkt wird.
     Die Automatik arbeitet vor dem HIGH-Regler; beide beeinflussen sich nicht.
   Bedienung: Knopf ziehen = HIGH, Ring ziehen = DE-ESS (zaehlt, wo du klickst). Shift = fein,
   Doppelklick = Default, Mausrad geht auch. Darunter stehen beide Werte.
-  Parameter-IDs: "high" (Default 1.0 - ACHTUNG: frueher 0.5 = Unity; alte Projekte/Presets mit 0.5 klingen jetzt 6 dB leiser im Oberband), "deess" (Default 0). Der Grain-Regler ist komplett entfernt.
-  Hinweis: Die De-Ess-Schwelle ist absolut. Sie haengt daher vom Pegel am Voice-Eingang (Voice-Regler) ab.
+  Parameter-IDs: "high" (0.5 = Unity), "deess" (Default 0), "mono" (Default aus).
 
-PRESETS (Leiste unter dem Kopf)
-  < >        naechstes / vorheriges Preset
-  LCD        Klick = Liste aller Presets (+ "DELETE USER PRESET")
-  SAVE       aktuelle Reglerstellung unter eigenem Namen speichern
-  "*"        hinter dem Namen = seit dem Laden veraendert
-  Werkspresets (meine Schaetzwerte, nicht gehoert): ROBOT ROCKET (= Default), CLEAN ROBOT,
-  GRITTY, SOFT SILK, TALK BOX, DARK BOX.
-  Eigene Presets liegen als XML in:
-    Windows  %APPDATA%\TAWKR\Presets\
-    macOS    ~/Library/Application Support/TAWKR/Presets/
-  und lassen sich dort kopieren/weitergeben. Der Presetname wird im Projekt mitgespeichert.
-  Preset enthaelt: Program, Voice, Source, Out, Drive, Sat, High, De-Ess (nicht Bypass / Synth-Schalter).
-
-Fenster: 640x430 (10 % hoeher wegen der Leiste).
-NICHT getestet: Der DSP-Core ist offline kompiliert und gerendert, die JUCE-Dateien (Editor, Presets)
-habe ich hier nicht kompilieren koennen (kein JUCE verfuegbar). Falls der Build einen Fehler wirft,
-schick mir die Meldung.
+Fenster: 640x430, skalierbar. Keine Presets mehr.

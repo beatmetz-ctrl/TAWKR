@@ -9,8 +9,8 @@
 // DigiTech Talker clone.
 //   Main input  : VOICE (mic / vocal track)
 //   Source      : internal synth (keys) or the optional sidechain input
-//   Programs    : Nu Vo, Talk Box (both LPC; hidden voice compressor in the core)
-//   Controls    : Voice, Source, Out, Drive, Sat, High (+ De-Ess ring) knobs; A = program cycle,
+//   Sound       : single Nu Vo program (LPC; hidden voice compressor in the core)
+//   Controls    : Voice, Source, Out, Drive, Sat, High (+ De-Ess ring) knobs;
 //                 B = bypass, SOURCE = synth/input, AUTO = de-esser auto, MONO = mono synth
 //==============================================================================
 class TalkerAudioProcessor : public juce::AudioProcessor
@@ -33,18 +33,12 @@ public:
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0.3; }
 
-    int getNumPrograms() override { return 2; }
-    int getCurrentProgram() override { return (int) pProgram->load(); }
-    void setCurrentProgram (int index) override
-    {
-        if (auto* p = apvts.getParameter ("program"))
-            p->setValueNotifyingHost (p->convertTo0to1 ((float) index));
-    }
-    const juce::String getProgramName (int index) override
-    {
-        static const char* names[2] = { "Nu Vo", "Talk Box" };
-        return names[index % 2];
-    }
+    // single program: keep the host-facing program slots but expose one fixed
+    // "Nu Vo" entry (JUCE hosts want at least one program)
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int index) override { juce::ignoreUnused (index); }
+    const juce::String getProgramName (int index) override { return index == 0 ? "Nu Vo" : ""; }
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -62,7 +56,7 @@ private:
     talker::PolySaw saw;
     juce::SmoothedValue<float> outGain;
 
-    std::atomic<float> *pProgram = nullptr, *pVoice = nullptr, *pSource = nullptr,
+    std::atomic<float> *pVoice = nullptr, *pSource = nullptr,
                        *pSynth = nullptr, *pBypass = nullptr, *pOut = nullptr,
                        *pDrive = nullptr, *pSat = nullptr, *pHigh = nullptr, *pDeEss = nullptr,
                        *pDeEssAuto = nullptr, *pMono = nullptr;

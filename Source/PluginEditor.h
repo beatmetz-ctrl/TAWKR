@@ -6,8 +6,8 @@
 #include <cmath>
 #include <memory>
 
-// 70s studio-gear look: light wood faceplate + side boards (#ffffcc grain), bakelite knobs,
-// warm brown lettering, amber lamps.
+// 70s studio-gear look: light wood faceplate + side boards (#ffffcc grain), graphite knobs,
+// warm brown lettering, amber lamps. Buttons: brushed metal, red (#cc0000) when active.
 class RetroLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
@@ -92,7 +92,8 @@ private:
     juce::Label highLabel;
     juce::ToggleButton autoButton { "AUTO" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> autoAtt;
-    std::array<Switch, 4> switches;  // [0] program cycle (A), [1] bypass (B), [2] synth source, [3] mono
+    juce::Label autoLabel;                      // "AUTO" text beside the small square button
+    std::array<Switch, 3> switches;  // [0] bypass (B), [1] synth source, [2] mono
     juce::MidiKeyboardComponent keyboard;
 
     juce::Rectangle<int> headerArea;

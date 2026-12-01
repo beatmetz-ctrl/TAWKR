@@ -70,7 +70,7 @@ namespace
             const Colour on = colA.interpolatedWith (colB, (float) i / (float) (N - 1));
             const auto butt = juce::PathStrokeType::butt;
 
-            g.setColour (Colour (0xff0b140e).withAlpha (0.85f));
+            g.setColour (Colour (0xff0d0f11).withAlpha (0.85f));
             g.strokePath (seg, juce::PathStrokeType (thick * 1.25f, juce::PathStrokeType::curved, butt));
             g.setColour (on.darker (0.9f).withAlpha (0.35f));
             g.strokePath (seg, juce::PathStrokeType (thick, juce::PathStrokeType::curved, butt));
@@ -83,6 +83,33 @@ namespace
                 g.setColour (juce::Colours::white.withAlpha (0.35f * lit));
                 g.strokePath (seg, juce::PathStrokeType (thick * 0.30f, juce::PathStrokeType::curved, butt));
             }
+        }
+    }
+
+    // brushed-metal face for the toggle buttons: silver when off, red (#cc0000) when on
+    void drawBrushedFace (Graphics& g, juce::Rectangle<float> r, bool on, bool highlighted)
+    {
+        g.setGradientFill (juce::ColourGradient (Colour (on ? 0xffd23030 : 0xffe6e6e6), r.getX(), r.getY(),
+                                                 Colour (on ? 0xff8f0505 : 0xffa4a4a4), r.getX(), r.getBottom(), false));
+        g.fillRoundedRectangle (r, 4.f);
+
+        g.saveState();
+        g.reduceClipRegion (r.toNearestInt());   // fine horizontal brushing
+        for (float y = r.getY() + 1.5f; y < r.getBottom() - 1.f; y += 2.5f)
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.07f));
+            g.drawLine (r.getX() + 2.f, y, r.getRight() - 2.f, y, 0.8f);
+            g.setColour (juce::Colours::white.withAlpha (0.06f));
+            g.drawLine (r.getX() + 2.f, y + 0.8f, r.getRight() - 2.f, y + 0.8f, 0.8f);
+        }
+        g.restoreState();
+
+        g.setColour (Colour (0xff1c1c1c).withAlpha (0.85f));
+        g.drawRoundedRectangle (r, 4.f, 1.1f);
+        if (highlighted && ! on)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.35f));
+            g.drawRoundedRectangle (r.reduced (1.f), 4.f, 0.8f);
         }
     }
 }
@@ -123,14 +150,14 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
     g.setColour (juce::Colours::black.withAlpha (0.45f));
     g.fillEllipse (Rectangle<float> (knobR * 2.15f, knobR * 2.15f).withCentre ({ c.x, c.y + size * 0.03f }));
 
-    g.setGradientFill (juce::ColourGradient (Colour (0xff4a5f52), c.x, c.y - knobR,
-                                             Colour (0xff121a15), c.x, c.y + knobR, false));
+    g.setGradientFill (juce::ColourGradient (Colour (0xff565a5c), c.x, c.y - knobR,
+                                             Colour (0xff131415), c.x, c.y + knobR, false));
     g.fillEllipse (Rectangle<float> (knobR * 2.f, knobR * 2.f).withCentre (c));
 
-    const float capR = knobR * 0.90f;   // bakelite: one dark glossy body, no metal cap
+    const float capR = knobR * 0.90f;   // graphite body, one dark glossy cap
 
-    g.setGradientFill (juce::ColourGradient (Colour (0xff35543f), c.x - capR * 0.4f, c.y - capR,
-                                             Colour (0xff0b120c), c.x + capR * 0.3f, c.y + capR, true));
+    g.setGradientFill (juce::ColourGradient (Colour (0xff3e4245), c.x - capR * 0.4f, c.y - capR,
+                                             Colour (0xff0a0b0c), c.x + capR * 0.3f, c.y + capR, true));
     g.fillEllipse (Rectangle<float> (capR * 2.f, capR * 2.f).withCentre (c));
 
     g.setColour (juce::Colours::white.withAlpha (0.10f));
@@ -154,47 +181,20 @@ void RetroLookAndFeel::drawToggleButton (Graphics& g, juce::ToggleButton& b, boo
     const auto r = b.getLocalBounds().toFloat().reduced (2.f);
     const bool on = b.getToggleState();
 
-    if (b.getName() == "auto")   // runder Druckschalter mit grosser Beschriftung
-    {
-        const auto c = r.getCentre();
-        const float R = juce::jmin (r.getWidth(), r.getHeight()) * 0.5f;
-
-        g.setColour (juce::Colours::black.withAlpha (0.45f));
-        g.fillEllipse (Rectangle<float> (R * 2.f, R * 2.f).withCentre ({ c.x, c.y + R * 0.08f }));
-        g.setGradientFill (juce::ColourGradient (Colour (0xffcfd8c4), c.x, c.y - R,
-                                                 Colour (0xff6e8577), c.x, c.y + R, false));
-        g.fillEllipse (Rectangle<float> (R * 1.9f, R * 1.9f).withCentre (c));
-        g.setColour (juce::Colours::black.withAlpha (0.55f));
-        g.drawEllipse (Rectangle<float> (R * 1.9f, R * 1.9f).withCentre (c), 1.1f);
-
-        g.setGradientFill (juce::ColourGradient (Colour (0xff3b5a44), c.x - R * 0.5f, c.y - R * 0.7f,
-                                                 Colour (0xff0b120c), c.x + R * 0.4f, c.y + R * 0.7f, true));
-        g.fillEllipse (Rectangle<float> (R * 1.5f, R * 1.5f).withCentre (c));
-
-        if (on)
-        {
-            g.setColour (amber.withAlpha (0.16f));
-            g.fillEllipse (Rectangle<float> (R * 1.7f, R * 1.7f).withCentre (c));
-        }
-        g.setColour (amber.withAlpha (on ? 0.95f : 0.22f));
-        g.drawEllipse (Rectangle<float> (R * 1.18f, R * 1.18f).withCentre (c), on ? 2.2f : 1.2f);
-
-        g.setColour (on ? amber : cream.withAlpha (0.85f));
-        g.setFont (sansBold (R * 0.50f));
-        g.drawText (b.getButtonText(), Rectangle<float> (R * 1.5f, R * 1.5f).withCentre (c),
-                    juce::Justification::centred, false);
+    if (b.getName() == "auto")
+    {   // small square press-switch, no text (the "AUTO" label sits beside it)
+        drawBrushedFace (g, r, on, highlighted);
+        drawLamp (g, { r.getCentreX(), r.getY() + r.getHeight() * 0.27f },
+                  r.getHeight() * 0.14f, Colour (0xffcc0000), on ? 1.f : 0.12f);
         return;
     }
 
-    g.setGradientFill (juce::ColourGradient (Colour (0xffa9c4ae), r.getX(), r.getY(),
-                                             Colour (0xff6d8a75), r.getX(), r.getBottom(), false));
-    g.fillRoundedRectangle (r, 6.f);
-    g.setColour (ink.withAlpha (highlighted ? 0.95f : 0.65f));
-    g.drawRoundedRectangle (r, 6.f, 1.2f);
+    drawBrushedFace (g, r, on, highlighted);
 
-    drawLamp (g, { r.getX() + r.getHeight() * 0.6f, r.getCentreY() }, r.getHeight() * 0.2f, amber, on ? 1.f : 0.f);
+    drawLamp (g, { r.getX() + r.getHeight() * 0.6f, r.getCentreY() }, r.getHeight() * 0.2f,
+              Colour (0xffcc0000), on ? 1.f : 0.12f);
 
-    g.setColour (ink);
+    g.setColour (on ? cream : ink);
     g.setFont (sansBold (r.getHeight() * 0.36f).withExtraKerningFactor (0.08f));
     g.drawText (b.getButtonText(), r.withTrimmedLeft (r.getHeight() * 1.15f),
                 juce::Justification::centredLeft, false);
@@ -214,7 +214,7 @@ DualKnob::DualKnob (juce::AudioProcessorValueTreeState& apvts, const juce::Strin
 juce::Rectangle<float> DualKnob::dialArea() const
 {
     auto r = getLocalBounds().toFloat();
-    r.removeFromBottom (r.getHeight() * 0.16f);          // value read-out underneath
+    r.removeFromBottom (r.getWidth() * 0.20f);           // value read-out underneath (same row height as the knob text boxes)
     const float size = juce::jmin (r.getWidth(), r.getHeight());
     return Rectangle<float> (size, size).withCentre (r.getCentre());
 }
@@ -233,19 +233,19 @@ void DualKnob::paint (Graphics& g)
     const float R = d.getWidth() * 0.5f;
     const float sA = juce::degreesToRadians (225.f), eA = juce::degreesToRadians (495.f);
 
-    // outer ring: DE-ESS (cool colours so it reads as a different control)
-    drawLedRing (g, c, R * 0.90f, R * 0.075f, sA, eA, autoMode ? reduction : outer, 24, Colour (0xff5fe0c8), Colour (0xff3a8cff));
+    // outer ring: DE-ESS (red family, matching the #cc0000 accent of the buttons)
+    drawLedRing (g, c, R * 0.90f, R * 0.075f, sA, eA, autoMode ? reduction : outer, 24, Colour (0xffff4040), Colour (0xff660606));
     // inner ring: HIGH
     drawLedRing (g, c, R * 0.66f, R * 0.075f, sA, eA, inner, 17, amber, orange);
 
     const float knobR = R * 0.46f;
     g.setColour (juce::Colours::black.withAlpha (0.45f));
     g.fillEllipse (Rectangle<float> (knobR * 2.15f, knobR * 2.15f).withCentre ({ c.x, c.y + R * 0.03f }));
-    g.setGradientFill (juce::ColourGradient (Colour (0xff4a5f52), c.x, c.y - knobR, Colour (0xff121a15), c.x, c.y + knobR, false));
+    g.setGradientFill (juce::ColourGradient (Colour (0xff565a5c), c.x, c.y - knobR, Colour (0xff131415), c.x, c.y + knobR, false));
     g.fillEllipse (Rectangle<float> (knobR * 2.f, knobR * 2.f).withCentre (c));
     const float capR = knobR * 0.90f;
-    g.setGradientFill (juce::ColourGradient (Colour (0xff35543f), c.x - capR * 0.4f, c.y - capR,
-                                             Colour (0xff0b120c), c.x + capR * 0.3f, c.y + capR, true));
+    g.setGradientFill (juce::ColourGradient (Colour (0xff3e4245), c.x - capR * 0.4f, c.y - capR,
+                                             Colour (0xff0a0b0c), c.x + capR * 0.3f, c.y + capR, true));
     g.fillEllipse (Rectangle<float> (capR * 2.f, capR * 2.f).withCentre (c));
     g.setColour (juce::Colours::white.withAlpha (0.10f));
     g.fillEllipse (Rectangle<float> (capR * 1.1f, capR * 0.7f).withCentre ({ c.x - capR * 0.3f, c.y - capR * 0.5f }));
@@ -259,13 +259,13 @@ void DualKnob::paint (Graphics& g)
 
     // read-out: both values, the one being touched is highlighted
     const int which = active != 0 ? active : hover;
-    auto txt = getLocalBounds().toFloat().removeFromBottom (getHeight() * 0.16f);
+    auto txt = getLocalBounds().toFloat().removeFromBottom (getWidth() * 0.20f);
     g.setFont (sansBold (txt.getHeight() * 0.62f).withExtraKerningFactor (0.06f));
     g.setColour (which == 1 ? ink : ink.withAlpha (0.65f));
-    juce::String highTxt = "HIGH OFF";                     // High: 0.5 = unity, 1.0 = +6 dB
+    juce::String highTxt = "HIGH OFF";                     // High: 0.5 = unity, 1.0 = +12 dB
     if (inner >= 0.005f)
     {
-        const float db = 20.f * std::log10 (2.f * inner);
+        const float db = 20.f * std::log10 (4.f * inner);
         highTxt = "HIGH " + (db >= 0.f ? juce::String ("+") : juce::String ("")) + juce::String (db, 1) + "dB";
     }
     g.drawText (highTxt, txt.removeFromLeft (txt.getWidth() * 0.5f),
@@ -364,43 +364,35 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     highLabel.setColour (juce::Label::textColourId, ink);
     highLabel.setInterceptsMouseClicks (false, false);
     addAndMakeVisible (highLabel);
-    autoButton.setName ("auto");   // runder Lampen-Druckschalter (siehe drawToggleButton)
+    autoButton.setName ("auto");   // quadratischer Druckschalter (siehe drawToggleButton)
     addAndMakeVisible (autoButton);
     autoAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "deessauto", autoButton);
-
-    // A: program cycle (Nu Vo -> Talk Box)
-    addAndMakeVisible (switches[0].button);
-    switches[0].button.onClick = [this]
-    {
-        const int cur = (int) proc.apvts.getRawParameterValue ("program")->load();
-        if (auto* p = proc.apvts.getParameter ("program"))
-        {
-            p->beginChangeGesture();
-            p->setValueNotifyingHost ((float) ((cur + 1) % 2));
-            p->endChangeGesture();
-        }
-    };
+    autoLabel.setText ("AUTO", juce::dontSendNotification);
+    autoLabel.setJustificationType (juce::Justification::centredLeft);
+    autoLabel.setColour (juce::Label::textColourId, ink);
+    autoLabel.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (autoLabel);
 
     // B: bypass
-    addAndMakeVisible (switches[1].button);
-    switches[1].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
-        proc.apvts, "bypass", switches[1].button);
+    addAndMakeVisible (switches[0].button);
+    switches[0].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        proc.apvts, "bypass", switches[0].button);
 
     // source: internal synth or sidechain input
-    addAndMakeVisible (switches[2].button);
-    switches[2].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
-        proc.apvts, "synth", switches[2].button);
+    addAndMakeVisible (switches[1].button);
+    switches[1].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        proc.apvts, "synth", switches[1].button);
 
     // mono: internal synth plays a single voice with last-note priority
-    addAndMakeVisible (switches[3].button);
-    switches[3].button.setButtonText ("MONO");
-    switches[3].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
-        proc.apvts, "mono", switches[3].button);
+    addAndMakeVisible (switches[2].button);
+    switches[2].button.setButtonText ("MONO");
+    switches[2].att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        proc.apvts, "mono", switches[2].button);
 
     keyboard.setWantsKeyboardFocus (false);
     keyboard.setLowestVisibleKey (36);
     keyboard.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, Colour (0xfff4f0e4));
-    keyboard.setColour (juce::MidiKeyboardComponent::blackNoteColourId, Colour (0xff16211a));
+    keyboard.setColour (juce::MidiKeyboardComponent::blackNoteColourId, Colour (0xff141414));
     keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, Colour (0xff8a744e));
     keyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, amber.withAlpha (0.25f));
     keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, orange.withAlpha (0.7f));
@@ -430,13 +422,8 @@ void TalkerEditor::timerCallback()
     smooth (unvoiced, proc.meterUnvoiced.load());
     smooth (carr,     proc.meterCarrier.load());
 
-    static const char* progNames[2] = { "NU VO", "TALK BOX" };
-    const int m = (int) proc.apvts.getRawParameterValue ("program")->load();
-    switches[0].button.setButtonText (juce::String ("A: ") + progNames[m]);
-    switches[0].button.setToggleState (true, juce::dontSendNotification);
-
-    switches[1].button.setButtonText (switches[1].button.getToggleState() ? "BYPASS" : "B: ACTIVE");
-    switches[2].button.setButtonText (switches[2].button.getToggleState() ? "SOURCE: SYNTH" : "SOURCE: INPUT");
+    switches[0].button.setButtonText (switches[0].button.getToggleState() ? "BYPASS" : "B: ACTIVE");
+    switches[1].button.setButtonText (switches[1].button.getToggleState() ? "SOURCE: SYNTH" : "SOURCE: INPUT");
 
     highKnob->setAuto (autoButton.getToggleState(), proc.meterDeEss.load());
     repaint (headerArea);
@@ -456,7 +443,7 @@ void TalkerEditor::resized()
     keyboard.setKeyWidth (22.f * s);
 
     auto grid = b.reduced ((int) (12.f * s), (int) (4.f * s));
-    auto switchRow = grid.removeFromBottom ((int) (56.f * s));
+    auto switchRow = grid.removeFromBottom ((int) (40.f * s));
     groove1 = switchRow.getY() - (int) (2.f * s);
 
     const int colW = grid.getWidth() / 6;
@@ -468,23 +455,26 @@ void TalkerEditor::resized()
         k.label.setFont (sansBold (11.f * s));
         k.label.setColour (juce::Label::textColourId, ink);
         k.label.setBounds (c.removeFromTop ((int) (20.f * s)));
-        c.removeFromBottom ((int) (16.f * s));   // smaller bakelite knobs
+        c.removeFromBottom ((int) (16.f * s));   // smaller knobs
         k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, (int) (74.f * s), (int) (18.f * s));
         k.slider.setBounds (c);
     }
 
-    {
+    {   // DualKnob column: same dial size as the other knobs, AUTO + label below
         auto c = Rectangle<int> (grid.getX() + 5 * colW, grid.getY(), colW, grid.getHeight()).reduced ((int) (4.f * s));
         highLabel.setFont (sansBold (11.f * s));
         highLabel.setBounds (c.removeFromTop ((int) (20.f * s)));
-        autoButton.setBounds (c.removeFromBottom ((int) (44.f * s)).withSizeKeepingCentre ((int) (40.f * s), (int) (40.f * s)));
+        auto autoRow = c.removeFromBottom ((int) (30.f * s));
+        autoButton.setBounds (autoRow.removeFromLeft ((int) (26.f * s)).withSizeKeepingCentre ((int) (22.f * s), (int) (22.f * s)));
+        autoLabel.setFont (sansBold (9.5f * s));
+        autoLabel.setBounds (autoRow.reduced ((int) (2.f * s), 0));
         highKnob->setBounds (c);
     }
 
-    switchRow = switchRow.reduced ((int) (4.f * s), (int) (8.f * s));
-    const int hw = switchRow.getWidth() / 4;
+    switchRow = switchRow.reduced ((int) (4.f * s), (int) (4.f * s));
+    const int hw = switchRow.getWidth() / 3;
     for (auto& sw : switches)
-        sw.button.setBounds (switchRow.removeFromLeft (hw).reduced ((int) (6.f * s), 0));
+        sw.button.setBounds (switchRow.removeFromLeft (hw).reduced ((int) (8.f * s), 0));
 }
 
 void TalkerEditor::paint (Graphics& g)
@@ -548,7 +538,7 @@ void TalkerEditor::paint (Graphics& g)
 
     g.setFont (sansBold (9.5f * s).withExtraKerningFactor (0.25f));
     g.setColour (ink.withAlpha (0.9f));
-    g.drawText ("TALKBOX / VOCODER",
+    g.drawText ("VOCODER",
                 Rectangle<float> (h.getX() + 24.f * s, h.getY() + 54.f * s, 260.f * s, 14.f * s),
                 juce::Justification::centredLeft, false);
 
@@ -569,7 +559,7 @@ void TalkerEditor::paint (Graphics& g)
     // voice level bar
     const int segs = 12;
     const float bx = h.getRight() - 232.f * s, by = h.getY() + 56.f * s, bw = 190.f * s, bh = 8.f * s;
-    const Colour lvlCol1 { 0xffb7d977 };   // Segmentfarben: gruen bis rot auf der gruenen Platte
+    const Colour lvlCol1 { 0xffeebf56 };   // Segmentfarben: amber bis rot (kein Gruen mehr)
     const Colour lvlCol2 { 0xffe8a33d };
     for (int i = 0; i < segs; ++i)
     {
@@ -579,7 +569,7 @@ void TalkerEditor::paint (Graphics& g)
     }
 
     // short hint when something is missing
-    const bool synthOn = switches[2].button.getToggleState();
+    const bool synthOn = switches[1].button.getToggleState();
     auto* scBus = proc.getBus (true, 1);
     const bool scOn = scBus != nullptr && scBus->isEnabled();
     juce::String hint;

@@ -789,8 +789,10 @@ public:
     }
 
     // MONO: single voice, last-note priority (every other voice is silenced);
-    // OFF (default): 6-voice polyphony.
-    void setMono (bool m) { mono = m; if (m) for (auto& v : voices) { v.held = false; v.note = -1; } }
+    // OFF (default): 6-voice polyphony. Only acts when the state actually
+    // changes - processBlock calls this every callback and a blind reset
+    // would kill the held note right after every note-on (silence bug 0.7.3).
+    void setMono (bool m) { if (m == mono) return; mono = m; if (m) for (auto& v : voices) { v.held = false; v.note = -1; } }
 
     void noteOn (int note)
     {

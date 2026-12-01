@@ -4,15 +4,13 @@
 
 namespace
 {
-    // Robot-Rocket-style retro Talker: only the two classic programs, both on
-    // the LPC engine. Nu Vo = intelligible (sibilant sounds pass through),
-    // Talk Box = the classic dark talkbox sound.
-    struct ProgSpec { int mode; float cons, formant, drive, lpfHz; };
-    constexpr ProgSpec kPrograms[2] =
-    {
-        { 1, 1.00f, 0.f, 0.0f, 9000.f },   // Nu Vo     (ref keeps vowel air up to 8 kHz)
-        { 0, 0.85f, 0.f, 0.2f, 5000.f },   // Talk Box  (ref: dark top but real HF air)
-    };
+    // Robot-Rocket-style retro Talker: single program (Nu Vo) on the LPC engine
+    // - intelligible, sibilant sounds pass through with their real top end.
+    constexpr int    kFixedMode     = 1;     // NuVo
+    constexpr float  kFixedCons     = 1.00f;
+    constexpr float  kFixedFormant  = 0.f;
+    constexpr float  kFixedDrive    = 0.0f;
+    constexpr float  kFixedOutLpf   = 9000.f;   // ref keeps vowel air up to 8 kHz
 }
 
 TalkerAudioProcessor::TalkerAudioProcessor()
@@ -22,7 +20,6 @@ TalkerAudioProcessor::TalkerAudioProcessor()
                           .withOutput ("Output",  juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
-    pProgram = apvts.getRawParameterValue ("program");
     pVoice   = apvts.getRawParameterValue ("voice");
     pSource  = apvts.getRawParameterValue ("source");
     pSynth   = apvts.getRawParameterValue ("synth");
@@ -42,8 +39,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
     using Attr = juce::AudioParameterFloatAttributes;
     juce::AudioProcessorValueTreeState::ParameterLayout l;
 
-    l.add (std::make_unique<juce::AudioParameterChoice> (ParameterID { "program", 1 }, "Program",
-             juce::StringArray { "Nu Vo", "Talk Box" }, 0));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "voice", 1 }, "Voice",
                juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.7f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "source", 1 }, "Source",
@@ -100,15 +95,14 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     keyboardState.processNextMidiBuffer (midi, 0, numSamples, true);
 
-    const auto& pk = kPrograms[(int) pProgram->load() % 2];
-    core.setParams (pk.mode, pk.cons, pk.formant, pk.drive);
-    core.setOutLp (pk.lpfHz);
+    core.setParams (kFixedMode, kFixedCons, kFixedFormant, kFixedDrive);
+    core.setOutLp (kFixedOutLpf);
     core.setCarrierShape (pDrive->load(), pSat->load());
     saw.setMono (pMono->load() > 0.5f);
     // natural top end: everything above 7 kHz comes from the dry voice (s/k/t keep their real air),
-    // synthetic sibilance noise only 30%.  Variants: (10000,1,1) (7000,1,0.3) (5000,1,0)
-    core.setHfPass (7000.f, 2.0f * pHigh->load(), 0.3f);   // High knob: 0.5 = dry top end at unity,
-                                                           //             1.0 = +6 dB louder
+    // synthetic sibilance noise only 30%.  HIGH knob: 0.5 = dry top end at unity,
+    // 1.0 = +12 dB (4x), 0.25 = fully faded out.
+    core.setHfPass (7000.f, 4.0f * pHigh->load(), 0.3f);
     core.setDeEss (pDeEss->load());
     core.setDeEssAuto (pDeEssAuto->load() > 0.5f);
     const bool useSynth = pSynth->load() > 0.5f;
