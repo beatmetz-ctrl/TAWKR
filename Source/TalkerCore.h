@@ -319,24 +319,26 @@ public:
     }
 
     // carrier shaping: drive (hard distortion) then saturation (gentle), same
-    // stage for the sidechain input and the internal synth. 0 = neutral.
+    // stage for the sidechain input and the internal synth. 0 = neutral,
+    // range 0..1.35 (1.0 = altes Maximum, darueber zusaetzliche Obertoene).
     void setCarrierShape (float drive, float sat)
     {
-        cDrive = std::min (1.f, std::max (0.f, drive));
-        cSat   = std::min (1.f, std::max (0.f, sat));
+        cDrive = std::min (1.35f, std::max (0.f, drive));
+        cSat   = std::min (1.35f, std::max (0.f, sat));
     }
 
     float shapeC (float x) const noexcept
     {
         if (cDrive > 0.001f)
         {
-            const float g = 1.0f + 9.0f * cDrive;      // pre-gain, RMS-stable
-            x = std::tanh (x * g) / std::sqrt (g);
+            const float g = 1.0f + 15.0f * cDrive;         // pre-gain: haerter ansetzen
+            x = std::tanh (x * g) / std::pow (g, 0.35f);   // weichere RMS-Kompensation: heisser, mehr Obertoene
         }
         if (cSat > 0.001f)
         {
             const float g = 2.0f + 4.0f * cSat;
-            x = x * (1.0f - cSat) + cSat * (std::tanh (x * g) / std::tanh (g));
+            const float wet = std::min (1.f, cSat);        // Range > 1 verlaengert die Kurve, nicht den Mix
+            x = x * (1.0f - wet) + wet * (std::tanh (x * g) / std::tanh (g));
         }
         return x;
     }

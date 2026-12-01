@@ -1,5 +1,5 @@
 ﻿cmake_minimum_required(VERSION 3.22)
-project(TalkerLPC VERSION 0.8.0)
+project(TalkerLPC VERSION 0.8.1)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -37,8 +37,8 @@ target_sources(TalkerLPC PRIVATE
     Source/PluginEditor.h)
 
 target_compile_definitions(TalkerLPC PUBLIC
-    JucePlugin_VersionString=\"0.8.0\"
-    JucePlugin_VersionCode=0x080000
+    JucePlugin_VersionString=\"0.8.1\"
+    JucePlugin_VersionCode=0x080100
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)

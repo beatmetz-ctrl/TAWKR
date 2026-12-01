@@ -37,19 +37,6 @@ namespace
     juce::Font sansBold (float h)  { return juce::Font (juce::FontOptions (uiTypeface()).withHeight (h)); }
     juce::Font titleFont (float h) { return juce::Font (juce::FontOptions (titleTypeface()).withHeight (h)); }
 
-    // Titel nur als Outline: Text als Pfad, gezeichnet wird nur die Kontur (kein Fill)
-    void outlineText (Graphics& g, const juce::String& text, float height, Colour col,
-                      juce::Rectangle<float> area, float strokeW)
-    {
-        juce::GlyphArrangement ga;
-        ga.addLineOfText (titleFont (height), text,
-                          area.getX(), area.getCentreY() + height * 0.36f);
-        juce::Path p;
-        ga.createPath (p);
-        g.setColour (col);
-        g.strokePath (p, juce::PathStrokeType (strokeW, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    }
-
     // segmented LED arc, lit up to 'pos' (0..1); the segment at the end fades in smoothly
     void drawLedRing (Graphics& g, juce::Point<float> c, float rr, float thick, float startA, float endA,
                       float pos, int N, Colour colA, Colour colB)
@@ -137,7 +124,8 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
                     (i % 5 == 0) ? 1.8f : 1.1f);
     }
 
-    drawLedRing (g, c, R * 0.715f, R * 0.085f, startA, endA, pos, 21, amber, orange);   // between knob and ticks
+    drawLedRing (g, c, R * 0.715f, R * 0.085f, startA, endA, pos, 21,
+                 Colour (0xffcccccc), Colour (0xffcc0000));   // aus silbergrau, voll aufgedreht knallrot
 
     const float knobR = R * 0.54f;   // slightly smaller: room for the LED ring
 
@@ -186,8 +174,8 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     setLookAndFeel (&laf);
 
     struct Def { const char* id; const char* name; };
-    static const Def defs[] = { { "voice", "VOICE" }, { "source", "SOURCE" }, { "out", "OUT" },
-                                { "drive", "DRIVE" }, { "sat", "SAT" }, { "high", "HIGH" } };
+    static const Def defs[] = { { "voice", "VOICE" }, { "source", "SOURCE" }, { "drive", "DRIVE" },
+                                { "sat", "SAT" }, { "high", "SIBILANTS" }, { "out", "OUT" } };
 
     for (size_t i = 0; i < knobs.size(); ++i)
     {
@@ -289,24 +277,29 @@ void TalkerEditor::resized()
     b.removeFromRight (wood);
 
     headerArea = b.removeFromTop ((int) (64.f * s));
-    keyboard.setBounds (b.removeFromBottom ((int) (80.f * s)).reduced ((int) (10.f * s), (int) (8.f * s)));
+    keyboard.setBounds (b.removeFromBottom ((int) (120.f * s)).reduced ((int) (10.f * s), (int) (8.f * s)));
     keyboard.setKeyWidth (22.f * s);
 
     auto grid = b.reduced ((int) (10.f * s), (int) (2.f * s));
     auto switchRow = grid.removeFromBottom ((int) (32.f * s));
-    groove1 = switchRow.getY() - (int) (2.f * s);
 
     const int colW = grid.getWidth() / 6;
+    // Dial maximal gross (breitenlimitiert), Label/Readout direkt dran, Block vertikal zentriert
+    const int labelH = (int) (13.f * s);
+    const int txtH   = (int) (16.f * s);
+    const int dialD  = juce::jmin (colW - (int) (6.f * s), grid.getHeight() - labelH - txtH);
+    const int blockH = labelH + dialD + txtH;
+    const int yOff   = (grid.getHeight() - blockH) / 2;
     for (size_t i = 0; i < knobs.size(); ++i)
     {
-        auto c = Rectangle<int> (grid.getX() + (int) i * colW, grid.getY(), colW, grid.getHeight())
-                     .reduced ((int) (3.f * s), (int) (1.f * s));
+        auto c = Rectangle<int> (grid.getX() + (int) i * colW, grid.getY() + yOff, colW, blockH)
+                     .reduced ((int) (3.f * s), 0);
         auto& k = knobs[i];
         k.label.setFont (sansBold (10.5f * s));
         k.label.setColour (juce::Label::textColourId, ink);
-        k.label.setBounds (c.removeFromTop ((int) (13.f * s)));   // Headline direkt am Regler
-        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, (int) (74.f * s), (int) (16.f * s));
-        k.slider.setBounds (c);   // Value-Textbox unten im Slider: sitzt direkt unterm Dial
+        k.label.setBounds (c.removeFromTop (labelH));   // Headline direkt am Dial
+        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, (int) (74.f * s), txtH);
+        k.slider.setBounds (c);   // Dial fuellt die Zelle, Readout sitzt direkt unterm Dial
     }
 
     // Knuepfe: halbe Hoehe x halbe Breite, blank (Zustand = Silber/#cc0000),
@@ -381,7 +374,9 @@ void TalkerEditor::paint (Graphics& g)
     // header
     const auto h = headerArea.toFloat();
     const auto titleArea = Rectangle<float> (h.getX() + 22.f * s, h.getY() + 2.f * s, 260.f * s, 60.f * s);
-    outlineText (g, "TAWKR", 42.f * s, ink, titleArea, juce::jmax (1.6f, 2.0f * s));   // Campana, nur als Kontur
+    g.setFont (titleFont (42.f * s));   // Campana, gefuellt (kein Outline mehr)
+    g.setColour (ink);
+    g.drawText ("TAWKR", titleArea, juce::Justification::centredLeft, false);
 
     // Pegel-Kasten: schwarze Segment-Anzeige; die 3 LEDs als Kaestchen derselben
     // Anzeige-Familie (VOICED gruen / UNVOICED rot / CARRIER amber)
@@ -435,16 +430,6 @@ void TalkerEditor::paint (Graphics& g)
         g.fillRoundedRectangle (seg, 1.5f * s);
     }
 
-    auto groove = [&] (float y)
-    {
-        g.setColour (juce::Colours::black.withAlpha (0.7f));
-        g.drawLine (face.getX() + 10.f * s, y, face.getRight() - 10.f * s, y, 1.4f);
-        g.setColour (juce::Colours::white.withAlpha (0.30f));
-        g.drawLine (face.getX() + 10.f * s, y + 1.5f, face.getRight() - 10.f * s, y + 1.5f, 1.f);
-    };
-    groove ((float) headerArea.getBottom());
-    groove ((float) groove1);
-    groove ((float) keyboard.getY() - 8.f * s);
 }
 
 

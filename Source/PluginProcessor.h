@@ -13,7 +13,7 @@
 //   Main input  : VOICE (mic / vocal track)
 //   Source      : internal synth (keys) or the optional sidechain input
 //   Sound       : single Nu Vo program (LPC; hidden voice compressor in the core)
-//   Controls    : Voice, Source, Out, Drive, Sat, High knobs;
+//   Controls    : Voice, Source, Drive, Sat, Sibilants, Out knobs;
 //                 B = bypass, SOURCE = synth/input, MONO = mono synth (lowest note)
 //==============================================================================
 namespace talker

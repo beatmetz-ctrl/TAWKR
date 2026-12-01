@@ -39,16 +39,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
     juce::AudioProcessorValueTreeState::ParameterLayout l;
 
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "voice", 1 }, "Voice",
-               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.7f));
+               juce::NormalisableRange<float> (0.f, 1.3f, 0.01f), 1.0f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "source", 1 }, "Source",
-               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.7f));
+               juce::NormalisableRange<float> (0.f, 1.3f, 0.01f), 1.0f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "out", 1 }, "Output",
                juce::NormalisableRange<float> (-24.f, 12.f, 0.1f), 0.f, Attr().withLabel (" dB")));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "drive", 1 }, "Drive",
-               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.3f));
+               juce::NormalisableRange<float> (0.f, 1.3f, 0.01f), 1.0f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "sat", 1 }, "Saturation",
-               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.3f));
-    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "high", 1 }, "High",
+               juce::NormalisableRange<float> (0.f, 1.3f, 0.01f), 1.0f));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "high", 1 }, "Sibilants",
                juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.5f));   // 0.5 = dry top end at unity
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "synth", 1 }, "Internal Synth", true));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "bypass", 1 }, "Bypass", false));
@@ -98,13 +98,13 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     core.setCarrierShape (pDrive->load(), pSat->load());
     saw.setMono (pMono->load() > 0.5f);
     // natural top end: everything above 7 kHz comes from the dry voice (s/k/t keep their real air),
-    // synthetic sibilance noise only 30%.  HIGH knob: 0.5 = dry top end at unity,
-    // 1.0 = +12 dB (4x), 0.25 = fully faded out.
-    core.setHfPass (7000.f, 4.0f * pHigh->load(), 0.3f);
+    // synthetic sibilance noise only 30%.  SIBILANTS knob: 0.5 = dry top end at unity,
+    // 1.0 = +6 dB (2x), 0.25 = fully faded out.
+    core.setHfPass (7000.f, 2.0f * pHigh->load(), 0.3f);
     const bool useSynth = pSynth->load() > 0.5f;
     const bool bypassed = pBypass->load() > 0.5f;
     const float vGain = 2.f * pVoice->load();
-    const float sGain = 2.f * pSource->load();
+    const float sGain = 4.f * pSource->load();   // doppelter Wirkbereich: SOURCE drueckt deutlich auf den Carrier (Synth + SC)
     outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
 
     // voice = main input

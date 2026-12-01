@@ -8,9 +8,11 @@ Use:
   3. B is pedal bypass. There is one sound (Nu Vo) - the old A/program button
      and the Talk Box program are gone.
 
-Controls: VOICE, SOURCE, OUT, DRIVE, SAT, HIGH, MONOPHON = lowest-note mono
-synth, CHORUS = fixed Juno-style chorus (on/off, no knobs), bypass B.
-UI fonts embedded: Campana (title outline), Barlow SemiCondensed (the rest) -
+Controls: VOICE, SOURCE, DRIVE, SAT, SIBILANTS, OUT (left to right),
+MONOPHON = lowest-note mono synth, CHORUS = fixed Juno-style chorus (on/off,
+no knobs), bypass B. Defaults: VOICE/SOURCE/DRIVE/SAT = 1.0 (range to 1.3),
+SIBILANTS 0.5 = unity, OUT 0 dB.
+UI fonts embedded: Campana (TAWKR title), Barlow SemiCondensed (the rest) -
 looks identical on every machine.
 Hidden voice chain: EQ (300 Hz - 10 kHz) -> radio-style hard compressor
 (10:1) -> noise gate, all before the LPC analysis so the talker output stays
