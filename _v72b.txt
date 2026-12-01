@@ -1,0 +1,15 @@
+===LOG-CHECK=== 
+  PluginProcessor.cpp
+  PluginEditor.cpp
+  TalkerLPC_VST3.vcxproj -> Y:\TLKR\build\TalkerLPC_artefacts\Release\VST3\TAWKR.vst3\Contents\x86_64-win\TAWKR.vst3
+  creating Y:/TLKR/build/TalkerLPC_artefacts/Release/VST3/TAWKR.vst3/Contents/Resources/moduleinfo.json
+BUILD-EXIT 0 
+===VST3-TS=== 
+ Datentr„ger in Laufwerk Y: ist Toshiber
+ Volumeseriennummer: 1A78-3EAC
+
+ Verzeichnis von Y:\TLKR\build\TalkerLPC_artefacts\Release\VST3\TAWKR.vst3\Contents\x86_64-win
+
+01.12.2026  14:05         6.590.976 TAWKR.vst3
+               1 Datei(en),      6.590.976 Bytes
+               0 Verzeichnis(se), 26.551.201.792 Bytes frei

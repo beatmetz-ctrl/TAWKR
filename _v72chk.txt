@@ -1,0 +1,3 @@
+===LOG-CHECK=== 
+Der Befehl "PluginProcessor" ist entweder falsch geschrieben oder
+konnte nicht gefunden werden.

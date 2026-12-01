@@ -1,0 +1,96 @@
+===PRESET-IN-SOURCES=== 
+453:    presetArea = b.removeFromTop ((int) (34.f * s));
+455:        auto r = presetArea.withSizeKeepingCentre ((int) (400.f * s), (int) (26.f * s));
+618:    groove ((float) presetArea.getBottom());
+645:    if (anyUser) { m.addSeparator(); m.addSubMenu ("DELETE USER PRESET", del); }
+===EDITOR-HEAD=== 
+#include "PluginEditor.h"
+#include <cmath>
+
+using juce::Colour;
+using juce::Graphics;
+using juce::Rectangle;
+
+namespace
+{
+    const Colour cream  { 0xfff2e3c2 };
+    const Colour amber  { 0xffe8a33d };
+    const Colour orange { 0xffd9531e };
+    const Colour ink    { 0xff0e2318 };   // dunkelgruenes Lettering auf gruener Platte
+
+    juce::Font sansBold (float h)
+    {
+        return juce::Font (juce::FontOptions (h, juce::Font::bold));
+    }
+
+    juce::Font serifTitle (float h)
+    {
+        return juce::Font (juce::FontOptions (juce::Font::getDefaultSerifFontName(), h,
+                                              juce::Font::bold | juce::Font::italic));
+    }
+
+    void drawLamp (Graphics& g, juce::Point<float> c, float r, Colour col, float brightness)
+    {
+        brightness = juce::jlimit (0.f, 1.f, brightness);
+
+        if (brightness > 0.02f)
+        {
+            g.setColour (col.withAlpha (0.22f * brightness));
+            g.fillEllipse (Rectangle<float> (r * 4.f, r * 4.f).withCentre (c));
+        }
+
+        g.setColour (Colour (0xff0d0a08));
+        g.fillEllipse (Rectangle<float> (r * 2.5f, r * 2.5f).withCentre (c));
+
+        const auto lamp = Rectangle<float> (r * 2.f, r * 2.f).withCentre (c);
+        g.setGradientFill (juce::ColourGradient (col.brighter (0.5f).withAlpha (0.25f + 0.75f * brightness),
+                                                 c.x - r * 0.3f, c.y - r * 0.4f,
+                                                 col.darker (0.8f).withAlpha (0.35f + 0.65f * brightness),
+                                                 c.x + r, c.y + r, true));
+        g.fillEllipse (lamp);
+        g.setColour (juce::Colours::white.withAlpha (0.10f + 0.25f * brightness));
+        g.fillEllipse (Rectangle<float> (r * 0.7f, r * 0.45f).withCentre ({ c.x - r * 0.3f, c.y - r * 0.5f }));
+    }
+    // segmented LED arc, lit up to 'pos' (0..1); the segment at the end fades in smoothly
+    void drawLedRing (Graphics& g, juce::Point<float> c, float rr, float thick, float startA, float endA,
+                      float pos, int N, Colour colA, Colour colB)
+    {
+        const float step = (endA - startA) / (float) N;
+        for (int i = 0; i < N; ++i)
+        {
+            const float lit = juce::jlimit (0.f, 1.f, pos * (float) N - (float) i);
+            const float a0 = startA + step * ((float) i + 0.14f), a1 = startA + step * ((float) i + 0.86f);
+            juce::Path seg;
+            seg.addCentredArc (c.x, c.y, rr, rr, 0.f, a0, a1, true);
+            const Colour on = colA.interpolatedWith (colB, (float) i / (float) (N - 1));
+            const auto butt = juce::PathStrokeType::butt;
+
+            g.setColour (Colour (0xff0b140e).withAlpha (0.85f));
+            g.strokePath (seg, juce::PathStrokeType (thick * 1.25f, juce::PathStrokeType::curved, butt));
+            g.setColour (on.darker (0.9f).withAlpha (0.35f));
+            g.strokePath (seg, juce::PathStrokeType (thick, juce::PathStrokeType::curved, butt));
+            if (lit > 0.01f)
+            {
+                g.setColour (on.withAlpha (0.28f * lit));
+                g.strokePath (seg, juce::PathStrokeType (thick * 2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                g.setColour (on.withAlpha (0.35f + 0.65f * lit));
+                g.strokePath (seg, juce::PathStrokeType (thick, juce::PathStrokeType::curved, butt));
+                g.setColour (juce::Colours::white.withAlpha (0.35f * lit));
+                g.strokePath (seg, juce::PathStrokeType (thick * 0.30f, juce::PathStrokeType::curved, butt));
+            }
+        }
+    }
+}
+
+//==============================================================================
+RetroLookAndFeel::RetroLookAndFeel()
+===BUILD-STATUS=== 
+MK-DONE
+ Datentr„ger in Laufwerk Y: ist Toshiber
+ Volumeseriennummer: 1A78-3EAC
+
+ Verzeichnis von Y:\TLKR\_tools
+
+01.12.2026  14:05                 9 mk_status.txt
+               1 Datei(en),              9 Bytes
+               0 Verzeichnis(se), 26.551.201.792 Bytes frei

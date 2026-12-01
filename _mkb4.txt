@@ -1,0 +1,40 @@
+ Datentr„ger in Laufwerk Y: ist Toshiber
+ Volumeseriennummer: 1A78-3EAC
+
+ Verzeichnis von Y:\TLKR\_tools
+
+01.12.2026  14:02                 9 mk_status.txt
+               1 Datei(en),              9 Bytes
+               0 Verzeichnis(se), 26.551.623.680 Bytes frei
+MK-DONE
+---LOG-TAIL--- 
+  juce_gui_extra.cpp
+  juce_gui_basics.cpp
+  juce_graphics.cpp
+  juce_graphics_Harfbuzz.cpp
+  juce_events.cpp
+  juce_core.cpp
+  juce_core_CompilationTime.cpp
+  juce_data_structures.cpp
+  juce_audio_basics.cpp
+  juce_audio_utils.cpp
+  juce_audio_formats.cpp
+  juce_audio_devices.cpp
+---HARNESS-TAIL--- 
+voicecomp: quiet -32.6 dB, loud -26.5 dB, delta 6.1 dB (voice delta ~24 dB, want < 12)
+voicegate: floor in -54.0 dB, floor out -83.9 dB, delta 29.9 dB (want > 25)
+carrier shape: drive+sat extreme -> out -34.7 dB, nan 0 (want finite, audible)
+LPC staleness: formant-flip lag 679 samples = 14.1 ms (corr 0.910) -> carrier align 13.5 ms
+sibilance: /a/ hi-mid -21.5 dB, /s/ hi-mid -14.1 dB, /s/ mid -28.8 dB (want: /a/ hi-mid << 0, /s/ hi-mid a few dB below vowel mids)
+interpolation error (1 kHz sine): uploaded order -23.4 dB, corrected -62.9 dB
+---STRESS--- 
+stress done
+---VST3--- 
+ Datentr„ger in Laufwerk Y: ist Toshiber
+ Volumeseriennummer: 1A78-3EAC
+
+ Verzeichnis von Y:\TLKR\build\TalkerLPC_artefacts\Release\VST3\TAWKR.vst3\Contents\x86_64-win
+
+01.12.2026  14:02         6.590.976 TAWKR.vst3
+               1 Datei(en),      6.590.976 Bytes
+               0 Verzeichnis(se), 26.551.631.872 Bytes frei
