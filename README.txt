@@ -18,6 +18,9 @@ Defaults: VOICE/SOURCE/DRIVE/SAT = 1.0 (range to 1.3), SIBILANTS 0.5 = unity
 steady vowel top end rides slightly lower.
 UI fonts embedded: Campana (TAWKR title), Barlow SemiCondensed (the rest) -
 looks identical on every machine.
+v0.8.5: knobs 10% smaller again (body dia ~11.6 mm), readouts now button-sized
+(48x16) and pulled closer to the dials, logo 1/3 bigger with 10 mm top clearance,
+meter box same top clearance, both header elements sit closer to the knob row.
 v0.8.4: LED dot rings around the knobs light up to the knob position, active
 buttons get a red glow, readouts are deal8-style (yellow on black). VOICE acts
 as a near-linear level control (the hidden compressor only shapes analysis and

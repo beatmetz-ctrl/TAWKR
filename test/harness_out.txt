@@ -1,26 +1,33 @@
 
 == sr 48000 mode TalkBox (default consonants .6, drive .2) nan=0 ==
-seg a   voice  -25.0 dB  out  -30.5 dB   envelope corr 0.965
-seg i   voice  -25.0 dB  out  -29.7 dB   envelope corr 0.971
-seg u   voice  -25.0 dB  out  -30.2 dB   envelope corr 0.972
-seg e   voice  -25.0 dB  out  -29.9 dB   envelope corr 0.961
+seg a   voice  -25.0 dB  out  -30.2 dB   envelope corr 0.965
+seg i   voice  -25.0 dB  out  -34.9 dB   envelope corr 0.972
+seg u   voice  -25.0 dB  out  -33.3 dB   envelope corr 0.970
+seg e   voice  -25.0 dB  out  -30.8 dB   envelope corr 0.961
 seg s   voice  -32.0 dB  out  -50.0 dB   envelope corr 0.998
 
 == sr 48000 mode NuVo (default consonants .6, drive .2) nan=0 ==
-seg a   voice  -25.0 dB  out  -30.5 dB   envelope corr 0.965
-seg i   voice  -25.0 dB  out  -29.7 dB   envelope corr 0.971
-seg u   voice  -25.0 dB  out  -30.2 dB   envelope corr 0.972
-seg e   voice  -25.0 dB  out  -29.9 dB   envelope corr 0.961
+seg a   voice  -25.0 dB  out  -30.2 dB   envelope corr 0.965
+seg i   voice  -25.0 dB  out  -34.9 dB   envelope corr 0.972
+seg u   voice  -25.0 dB  out  -33.3 dB   envelope corr 0.970
+seg e   voice  -25.0 dB  out  -30.8 dB   envelope corr 0.961
 seg s   voice  -32.0 dB  out  -50.0 dB   envelope corr 0.998
-formant +0 st: /a/ band dB: 8 -10 12 1 26 22 20 13 -14 -23 -29 -39 -52 -56 -61
-formant +6 st: /a/ band dB: 12 13 14 14 15 15 15 16 17 17 15 12 9 7 4
-formant -6 st: /a/ band dB: 16 -2 25 14 24 13 1 -7 -14 -17 -21 -25 -34 -32 -39
+formant +0 st: /a/ band dB: 9 -9 12 1 26 23 20 13 -14 -22 -28 -38 -51 -55 -61
+formant +6 st: /a/ band dB: 12 13 14 14 16 15 16 17 17 17 15 12 9 7 4
+formant -6 st: /a/ band dB: 16 -1 25 15 24 14 1 -7 -14 -17 -20 -24 -34 -32 -39
 
 silent voice -> output rms -200.0 dB (want << -80)
 voicecomp: quiet -32.6 dB, loud -26.5 dB, delta 6.1 dB (voice delta ~24 dB, want < 12)
 voicegate: floor in -54.0 dB, floor out -83.9 dB, delta 29.9 dB (want > 25)
-carrier shape: drive+sat extreme -> out -34.7 dB, nan 0 (want finite, audible)
-LPC staleness: formant-flip lag 679 samples = 14.1 ms (corr 0.910) -> carrier align 13.5 ms
-sibilance: /a/ hi-mid -21.5 dB, /s/ hi-mid -14.1 dB, /s/ mid -28.8 dB (want: /a/ hi-mid << 0, /s/ hi-mid a few dB below vowel mids)
+carrier shape: drive+sat extreme -> out -30.2 dB, nan 0 (want finite, audible)
+LPC staleness: formant-flip lag 736 samples = 15.3 ms (corr 0.896) -> carrier align 13.5 ms
+sibilance: /a/ hi-mid -21.5 dB, /s/ hi-mid -13.3 dB, /s/ mid -28.1 dB (want: /a/ hi-mid << 0, /s/ hi-mid a few dB below vowel mids)
 mono lowest-note: C3+C4 held -> C3 -18.5 dB, C4 -24.3 dB (want C3 >> C4); C3 released -> C4 -18.4 dB (want back up)
 interpolation error (1 kHz sine): uploaded order -23.4 dB, corrected -62.9 dB
+voice knob linear: 0.4 -32.2 dB, 0.7 -27.3 dB, 1.0 -24.1 dB (want 20log10(knob) + const: 4.9 / 3.1 dB steps)
+source 0.25: shaped -8.8 dB, harm3 -8.3 dB, harm5 -13.2 dB, harm7 -17.3 dB (want clear monotonic change)
+source 0.50: shaped -4.8 dB, harm3 -9.1 dB, harm5 -14.3 dB, harm7 -18.2 dB (want clear monotonic change)
+source 0.75: shaped -3.2 dB, harm3 -9.7 dB, harm5 -15.1 dB, harm7 -18.9 dB (want clear monotonic change)
+source 1.00: shaped -2.4 dB, harm3 -10.2 dB, harm5 -15.9 dB, harm7 -19.4 dB (want clear monotonic change)
+source 1.30: shaped -1.9 dB, harm3 -10.3 dB, harm5 -16.7 dB, harm7 -19.7 dB (want clear monotonic change)
+drive aliasing: inharmonic content -29.4 dB below harmonics (want << -30)

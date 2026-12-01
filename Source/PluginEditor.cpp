@@ -137,11 +137,15 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
     // pro Regler eigenes Akzent-Kapell (ueber thumbColourId). 1:1 aus Deal8.
     // v0.8.4: Body 20 % kleiner im Durchmesser; der gewonnene Platztraegt dem
     // LED-Dot-Ring Rechnung (siehe unten).
+    // v0.8.5: Body weitere 10 % kleiner (0.72); Dial-Zentrum sitzt tiefer im
+    // Feld, damit der Abstand Dial <-> Readout etwa halbiert wird (Readout
+    // rueckt an die Knobs ran, Knobs <-> Knuepfe bleibt unveraendert).
     const float textH = (float) juce::jmax (13, slider.getTextBoxHeight());
     const float knobH = (float) h - textH;
     const float rBase = juce::jmax (10.f, juce::jmin ((float) w, knobH) * 0.5f - 15.f);
-    const float r = rBase * 0.8f;   // 20 % kleinerer Body, Dots im gewonnenen Platz
-    const auto c = juce::Point<float> ((float) x + (float) w * 0.5f, (float) y + knobH * 0.5f);
+    const float r = rBase * 0.72f;   // v0.8.5: 28 % unter Basis -> Body-⌀ ≈ 11.6 mm
+    const auto c = juce::Point<float> ((float) x + (float) w * 0.5f,
+                                       (float) y + knobH * 0.5f + knobH * 0.11f);
 
     const auto  accent = slider.findColour (juce::Slider::thumbColourId);
     const float angle  = startA + pos * (endA - startA);
@@ -279,7 +283,7 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     {
         auto& k = knobs[i];
         k.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 16);
+        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 48, 16);
         k.slider.setRotaryParameters (juce::degreesToRadians (225.f), juce::degreesToRadians (495.f), true);
         k.slider.setColour (juce::Slider::textBoxTextColourId, ink);
         k.slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
@@ -427,7 +431,7 @@ void TalkerEditor::resized()
     // v0.8.4: Block unten verankert -- Abstand zu den Knuepfen klein statt
     // vertikal gemittelt
     const int labelH = (int) (13.f * s);
-    const int txtH   = (int) (13.f * s);   // Readout direkt am Dial gezogen
+    const int txtH   = (int) (16.f * s);   // v0.8.5: Readout so gross wie die Knuepfe (48x16)
     const int dialD  = juce::jmin (colW - (int) (6.f * s), grid.getHeight() - labelH - txtH);
     const int blockH = labelH + dialD + txtH;
     const int yOff   = juce::jmax (0, (grid.getHeight() - blockH) - (int) (3.f * s));
@@ -439,7 +443,7 @@ void TalkerEditor::resized()
         k.label.setFont (sansBold (10.5f * s));
         k.label.setColour (juce::Label::textColourId, ink);
         k.label.setBounds (c.removeFromTop (labelH));   // Headline direkt am Dial
-        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, (int) (74.f * s), txtH);
+        k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, (int) (48.f * s), txtH);
         k.slider.setBounds (c);   // Dial fuellt die Zelle, Readout sitzt direkt unterm Dial
     }
 
@@ -495,32 +499,31 @@ void TalkerEditor::paint (Graphics& g)
     g.setColour (juce::Colours::black.withAlpha (0.25f));
     g.fillRect (face.getX() + 2.5f * s, 16.5f * s, face.getWidth() - 5.f * s, 1.5f * s);
 
-    // header: v0.8.4 -- Logo linksbuendig mit der linksten Knob-Spalte (Spalten-
-    // Grid, identisch zu resized(): b.reduced(10*s, 2*s) + Zell-Vorhalt 3*s),
-    // Meter-Box rechtsbuendig mit der rechten Spalte; beide haengen mit dem
-    // selben Abstand (2*s) unter der Farb-Linie wie der Knob-Block unter dem
-    // Header-Ende.
+    // header: v0.8.5 -- Logo linksbuendig mit der linksten Knob-Spalte, min.
+    // 10 mm (38 px) Abstand nach oben, ein Drittel groesser (85.3 px); Meter-
+    // Box rechtsbuendig mit der rechten Knob-Spalte, gleicher Abstand nach
+    // oben, und der Gap beider zur Knob-Reihe ist halbiert.
     const auto h = headerArea.toFloat();
     const float barH = 18.f * s;
     const float gridX = face.getX() + 10.f * s;
     const float gridR = face.getRight() - 10.f * s;
-    const auto titleArea = Rectangle<float> (gridX + 3.f * s, h.getY() + barH + 2.f * s,
-                                             350.f * s, h.getHeight() - barH - 2.f * s);
-    g.setFont (titleFont (64.f * s));   // Campana, gefuellt
+    const auto titleArea = Rectangle<float> (gridX + 3.f * s, h.getY() + barH + 20.f * s,
+                                             350.f * s, 86.f * s);
+    g.setFont (titleFont (85.3f * s));   // Campana, gefuellt, 1/3 groesser
     g.setColour (ink);
     g.drawText ("TAWKR", titleArea, juce::Justification::centredLeft, false);
 
     // Pegel-Kasten: schwarze Segment-Anzeige; die 3 LEDs als Kaestchen derselben
     // Anzeige-Familie (VOICED gruen / UNVOICED rot / CARRIER amber)
-    const auto box = Rectangle<float> (gridR - 226.f * s, h.getY() + 20.f * s, 226.f * s, 52.f * s);   // unter der Farb-Linie, rechts am rechten Knob
+    const auto box = Rectangle<float> (gridR - 226.f * s, h.getY() + barH + 20.f * s, 226.f * s, 68.f * s);
     g.setColour (Colour (0xff0d0a08));
     g.fillRoundedRectangle (box, 3.f * s);
     g.setColour (juce::Colours::white.withAlpha (0.13f));
     g.drawRoundedRectangle (box, 3.f * s, 1.f);
 
-    const float cellW = 62.f * s, cellH = 14.f * s, cellGap = 8.f * s;
+    const float cellW = 62.f * s, cellH = 16.f * s, cellGap = 10.f * s;
     const float cx0 = box.getX() + 12.f * s;
-    const float cy = box.getY() + 8.f * s;
+    const float cy = box.getY() + 10.f * s;
     const Colour cellCols[3] = { Colour (0xff9be04a), Colour (0xffe0412a), amber };
     const float cellLit[3] = { voiced, unvoiced, carr > 0.12f ? 1.f : 0.f };
     const char* names[3] = { "VOICED", "UNVOICED", "CARRIER" };
@@ -545,9 +548,9 @@ void TalkerEditor::paint (Graphics& g)
                 g.fillRoundedRectangle (seg.expanded (1.6f * s), 2.f * s);
             }
         }
-        g.setFont (sansBold (7.5f * s).withExtraKerningFactor (0.08f));
+        g.setFont (sansBold (8.5f * s).withExtraKerningFactor (0.08f));
         g.setColour (juce::Colours::white.withAlpha (0.72f));
-        g.drawText (names[i], Rectangle<float> (cell.getX(), cell.getBottom() + 2.f * s, cellW, 10.f * s),
+        g.drawText (names[i], Rectangle<float> (cell.getX(), cell.getBottom() + 2.f * s, cellW, 11.f * s),
                     juce::Justification::centred, false);
     }
 
