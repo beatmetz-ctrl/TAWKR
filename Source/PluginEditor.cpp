@@ -673,21 +673,46 @@ void TalkerEditor::paint (Graphics& g)
 
     // header: v0.8.5 -- Logo linksbuendig mit der linksten Knob-Spalte, Meter-
     // Box rechtsbuendig mit der rechten Knob-Spalte.
-    // v0.9.1: der Gap zur Farb-Linie ist halbiert (10 px), und Logo + Meter-Box
-    // haben exakt dieselbe Oberkante: der TAWKR-Titel wird per GlyphArrangement
-    // mit gemessener Tinte-Oberkante auf die Meter-Box gelegt, statt die Zeile
-    // vertikal zu zentrieren (so funktioniert es auch nach Font-Aenderungen).
+    // v0.9.1: Gap zur Farb-Linie halbiert (10 px), Logo + Meter-Box teilen sich
+    // die Oberkante.
+    // v0.9.4-FIX: GlyphArrangement::getBoundingBox liefert die LAYOUT-Box (mit
+    // Font-Metrik-Vorlauf ueber den Versalien), nicht die echte Tinte -- der
+    // Titel sass dadurch ~7 px zu tief. Die echte Tinte-Oberkante wird deshalb
+    // einmal pro Skalierung in ein Probe-Image gerendert und pixelgenau
+    // gescannt (erste Zeile mit alpha > 32); die Baseline wird daraus
+    // rueckgerechnet. fonttest.cpp prueft das offline als Regression.
     const auto h = headerArea.toFloat();
     const float barH = 18.f * s;
     const float top = h.getY() + barH + 10.f * s;   // gemeinsame Oberkante Logo + Meter-Box
     const float gridX = alignL > 0.f ? alignL : face.getX() + 10.f * s;   // v0.9: Logo buendig mit VOICE
     const float gridR = alignR > 0.f ? alignR : face.getRight() - 10.f * s; // Meter buendig mit OUT
 
+    static float probeS = -1.f, inkOffset = 0.f;
+    if (std::abs (s - probeS) > 0.001f)
+    {
+        const float ref = 120.f;   // Probe-Baseline
+        juce::Image probe (juce::Image::ARGB, 400, 200, true);
+        {
+            juce::Graphics gp (probe);
+            juce::GlyphArrangement gpa;
+            gpa.addLineOfText (titleFont (85.3f * s), "TAWKR", 10.f, ref);
+            gp.setColour (juce::Colours::white);
+            gpa.draw (gp);
+        }
+        int row = 0;
+        for (; row < probe.getHeight(); ++row)
+        {
+            bool hit = false;
+            for (int x = 0; x < probe.getWidth(); ++x)
+                if (probe.getPixelAt (x, row).getAlpha() > 32) { hit = true; break; }
+            if (hit) break;
+        }
+        inkOffset = (float) row - ref;   // negativ: Tinte beginnt ueber der Baseline
+        probeS = s;
+    }
+
     juce::GlyphArrangement title;
-    title.addLineOfText (titleFont (85.3f * s), "TAWKR", 0.f, 0.f);   // Baseline bei y
-    const auto inkBox = title.getBoundingBox (0, title.getNumGlyphs(), false);
-    title.clear();
-    title.addLineOfText (titleFont (85.3f * s), "TAWKR", gridX + 3.f * s, top - inkBox.getY());
+    title.addLineOfText (titleFont (85.3f * s), "TAWKR", gridX + 3.f * s, top - inkOffset);
     g.setColour (ink);
     title.draw (g);
 

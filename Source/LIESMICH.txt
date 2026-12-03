@@ -1,10 +1,17 @@
-﻿TAWKR v0.9.3 - ein Sound (Nu Vo), deal8-CI, 12 Knopfreiber, Chorus, Campana/Barlow-Fonts
+﻿TAWKR v0.9.4 - ein Sound (Nu Vo), deal8-CI, 12 Knopfreiber, Chorus, Campana/Barlow-Fonts
 
 Drop-in: diese 6 Dateien in dein Source-Verzeichnis kopieren (ersetzen), plus
   Source/fonts/Campana.otf (TAWKR-Titel) plus
   Source/fonts/BarlowSemiCondensed-SemiBold.ttf (alles Uebrige), beide OFL, plus
   CMakeLists benoetigt juce_add_binary_data(TalkerData ...) + TalkerData-Link.
   Source/tawkr.wav: gesprochenes "TAWKR" (mono/44k1/16bit), wird ins Binary gebacken.
+
+NEU in 0.9.4
+  - Logo-Ausrichtung endlich pixelgenau: die Methode von 0.9.1 mass nur die
+    LAYOUT-Box der Campana-Glyphen (Font-Metrik-Vorlauf), nicht die echte
+    Tinte -- das Logo sass deshalb ~7 px tiefer als die Meter-Box. Jetzt wird
+    die echte Tinte-Oberkante per Probe-Render pixelgenau gescannt und die
+    Baseline rueckgerechnet (fonttest.cpp prueft das offline: FLUSH = 0 px).
 
 NEU in 0.9.3
   - Knob-Fix: der in 0.9.2 gecachte Knob-Layer kam im Host halb-transparent

@@ -18,6 +18,11 @@ Defaults: VOICE/SOURCE/DRIVE/SAT = 1.0 (range to 1.3), SIBILANTS 0.5 = unity
 steady vowel top end rides slightly lower.
 UI fonts embedded: Campana (TAWKR title), Barlow SemiCondensed (the rest) -
 looks identical on every machine.
+v0.9.4: logo alignment finally pixel-exact - the v0.9.1 method measured only
+the layout box of the Campana glyphs (font metric leading above the caps), not
+the real ink, so the title sat ~7 px lower than the meter box. The real ink
+top is now measured once per scale by rendering a probe image and pixel-
+scanning it; test/fonttest.cpp verifies this offline (RESULT: FLUSH = 0 px).
 v0.9.3: knob fix - the cached knob layer of v0.9.2 came out half transparent
 in the host; the knob body is now drawn directly as vectors (wood rim, skirt,
 metal cap) and only the pointer rotates. Same look as v0.9.2, no transparency.

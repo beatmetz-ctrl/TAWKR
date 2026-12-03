@@ -1,5 +1,5 @@
 ﻿cmake_minimum_required(VERSION 3.22)
-project(TalkerLPC VERSION 0.9.3)
+project(TalkerLPC VERSION 0.9.4)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,8 +40,8 @@ target_sources(TalkerLPC PRIVATE
     Source/PluginEditor.h)
 
 target_compile_definitions(TalkerLPC PUBLIC
-    JucePlugin_VersionString=\"0.9.3\"
-    JucePlugin_VersionCode=0x090300
+    JucePlugin_VersionString=\"0.9.4\"
+    JucePlugin_VersionCode=0x090400
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
@@ -64,3 +64,8 @@ add_executable(harness test/harness.cpp)
 target_compile_features(harness PRIVATE cxx_std_17)
 add_executable(stress test/stress.cpp)
 target_compile_features(stress PRIVATE cxx_std_17)
+
+# TEMP fonttest: pixel-exact header alignment check (v0.9.3 debugging)
+juce_add_console_app(fonttest PRODUCT_NAME "fonttest")
+target_sources(fonttest PRIVATE test/fonttest.cpp)
+target_link_libraries(fonttest PRIVATE juce::juce_graphics juce::juce_events)
