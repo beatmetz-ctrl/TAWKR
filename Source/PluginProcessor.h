@@ -13,7 +13,8 @@
 //   Main input  : VOICE (mic / vocal track)
 //   Source      : INTERN = internal synth (keys) | EXTERN = sidechain input
 //   Sound       : single Nu Vo program (LPC; hidden voice compressor in the core)
-//   Knobs       : Voice, Source, Drive, Sat, Sibilants, Out
+//   Knobs       : Voice, Source, Drive, Sat, Sibilants, Out  +  2nd row: Release, Glide,
+//                 Attack, Sustain (transient shaper on the sibilants), Vowel
 //   Switches    : V BYPASS (carrier straight to out), S BYPASS (dry voice),
 //                 INTERN/EXTERN (exclusive), MONOPHON (lowest note), CHORUS
 //==============================================================================
@@ -37,6 +38,7 @@ namespace talker
         }
 
         void setOn (bool o) { on = o; }
+        void setAmount (float a) { amt = a; }   // Wet-Anteil 0..1 (0.5 = bisheriger fester Klang)
 
         void process (float& l, float& r)
         {
@@ -57,8 +59,8 @@ namespace talker
                 const float dR = (base + depth * std::sin (phase + 1.5707964f))   * 0.001f * sr;
                 const float wl = read (buf[0], pos, dL, n);
                 const float wr = read (buf[1], pos, dR, n);
-                l += mix * 0.5f * (wl - l);
-                r += mix * 0.5f * (wr - r);
+                l += mix * amt * (wl - l);
+                r += mix * amt * (wr - r);
             }
 
             pos = (pos + 1) % n;
@@ -74,6 +76,7 @@ namespace talker
             return b[(size_t) i0] + f * (b[(size_t) i1] - b[(size_t) i0]);
         }
 
+        float amt = 0.5f;
         static constexpr float rate  = 0.6f;    // Hz, langsame Juno-Sweep
         static constexpr float base  = 15.f;    // ms Mittenverzoegerung
         static constexpr float depth = 4.f;     // ms Modulationstiefe
@@ -104,7 +107,7 @@ public:
     const juce::String getName() const override { return "TAWKR"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.3; }
+    double getTailLengthSeconds() const override { return 1.2; }   // release up to 1 s
 
     // single program: keep the host-facing program slots but expose one fixed
     // "Nu Vo" entry (JUCE hosts want at least one program)
@@ -133,7 +136,8 @@ private:
     std::atomic<float> *pVoice = nullptr, *pSource = nullptr,
                        *pSynth = nullptr, *pBypass = nullptr, *pOut = nullptr,
                        *pDrive = nullptr, *pSat = nullptr, *pHigh = nullptr, *pMono = nullptr,
-                       *pChorus = nullptr, *pVByp = nullptr, *pExtern = nullptr;
+                       *pChorus = nullptr, *pVByp = nullptr, *pExtern = nullptr,
+                       *pRelease = nullptr, *pGlide = nullptr, *pTAtt = nullptr, *pTSus = nullptr, *pVowel = nullptr, *pChorusMix = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TalkerAudioProcessor)
 };

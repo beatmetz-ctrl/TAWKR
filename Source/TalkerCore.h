@@ -408,6 +408,16 @@ public:
         hfSlowA = coefFor (0.020, hostSr);  hfSlowR = coefFor (0.150, hostSr);
     }
 
+
+    // Sibilanten-Kanal: vowel = Grundpegel des trockenen Oberbands bei Vokalen/Nasalen (0..0.67),
+    // attack/sustain = Transient-Shaper, jeweils -1..+1 (0 = neutral)
+    void setSibShape (float vowel, float attack, float sustain)
+    {
+        sibVowel = std::min (0.67f, std::max (0.f, vowel));
+        shAtt = std::min (1.f, std::max (-1.f, attack));
+        shSus = std::min (1.f, std::max (-1.f, sustain));
+    }
+
     // meters (updated every analysis hop)
     float meterLevel() const noexcept    { return mLevel; }
     float meterVoiced() const noexcept   { return mVoiced; }
@@ -501,7 +511,20 @@ public:
             hfSlow += (a - hfSlow) * (a > hfSlow ? hfSlowA : hfSlowR);
             const float liftT = ramp (hfFast / (hfSlow + 1e-9f), 1.3f, 3.5f);
             hfLift += (liftT - hfLift) * (liftT > hfLift ? 0.03f : 0.010f);
-            const float hg = 0.67f + 1.21f * hfLift;
+            // Sibilanten-Kanal (v0.9): Gain = Vokal-Grundpegel (VOWEL-Regler) + Anteil fuer Reibelaute
+            // (sibOpen: HF dominiert das Spektrum) + Zuschlag fuer Plosiv-Spitzen (hfLift).
+            // vorher (0.8.5): 0.67 + 1.21 * hfLift  (Vokale -3.5 dB, Spitzen +5.5 dB)
+            constexpr float kSibFric  = 0.80f;   // anhaltendes s/sch   (-2 dB)
+            constexpr float kSibPlos  = 2.00f;   // t/k/p-Spitze        (bis ca. +6.5 dB)
+            float hg = sibVowel + (kSibFric - sibVowel) * sibOpen + kSibPlos * hfLift;
+
+            // Transient-Shaper (v0.9): Differenz schnelle/langsame Huellkurve des Oberbands.
+            // r > 0 dB = Anschlag (ATTACK-Regler), r < 0 dB = Ausklingen (SUSTAIN-Regler); +-12 dB.
+            const float rDb = 20.0f * std::log10 ((hfFast + 1e-9f) / (hfSlow + 1e-9f));
+            const float gDb = shAtt * 12.0f * ramp (rDb, 1.0f, 8.0f) + shSus * 12.0f * ramp (-rDb, 1.0f, 8.0f);
+            const float gT  = std::pow (10.0f, gDb / 20.0f);
+            shG += (gT - shG) * (gT > shG ? 0.05f : 0.01f);
+            hg *= shG;
             y[0] += hfAmt * hg * d;
             y[1] += hfAmt * hg * d;
         }
@@ -517,6 +540,7 @@ private:
     double hfSr = 0.0;
     // sibilance dynamics state (dry high band, hidden)
     float hfFast = 0.f, hfSlow = 0.f, hfLift = 0.f;
+    float sibVowel = 0.20f, shAtt = 0.f, shSus = 0.f, shG = 1.f;
     float hfFastA = 0.041f, hfFastR = 6.9e-4f, hfSlowA = 1.04e-3f, hfSlowR = 1.4e-4f;
     struct Chan
     {
@@ -833,6 +857,8 @@ public:
         }
         t->note = note; t->held = true; t->age = ++clock;
         t->p1 = t->p2 = 0.0;
+        t->pitch = (glide > 0.001f && haveLast) ? lastPitch : (double) note;   // glide from the previous note
+        lastPitch = (double) note; haveLast = true;
         if (t->env < 0.001f) t->env = 0.f;
     }
 
@@ -844,6 +870,19 @@ public:
     void allOff() { for (auto& v : voices) v.held = false; }
     void setBend (float semitones) { bend = semitones; }
 
+    // Release nach dem Loslassen (Sekunden); vorher fest 1.2 ms (abrupt)
+    void setRelease (float seconds) { rel = coefFor (std::max (0.0005, (double) seconds), sr); }
+
+    // GLIDE: 0 = aus | 0..0.5 Portamento (stufenlos, Zeit 0..0.5 s) | 0.5..1 Glissando
+    // (Halbtonstufen, Zeit 0.05..0.5 s)
+    void setGlide (float g)
+    {
+        glide = std::min (1.f, std::max (0.f, g));
+        const double T = glide <= 0.5f ? (double) glide / 0.5 * 0.5 : 0.05 + ((double) glide - 0.5) / 0.5 * 0.45;
+        glideCoef = glide <= 0.001f ? 1.0 : 1.0 - std::exp (-1.0 / std::max (1.0, T / 3.0 * sr));   // 95 % nach T
+        gliss = glide > 0.5f;
+    }
+
     void next (float& l, float& r) noexcept
     {
         double sl = 0.0, sr_ = 0.0;
@@ -851,6 +890,11 @@ public:
         if (mono)
             for (auto& v : voices)
                 if (v.held && v.note < low) low = v.note;
+        if (mono && low < 127)
+        {
+            if (! monoInit) { monoPitch = (double) low; monoInit = true; }
+            monoPitch += ((double) low - monoPitch) * glideCoef;
+        }
         for (auto& v : voices)
         {
             const bool on = v.held && (! mono || v.note == low);
@@ -858,7 +902,11 @@ public:
             if (v.env < 1e-5f && ! v.held) { v.env = 0.f; v.note = -1; continue; }
             if (v.env < 1e-5f && ! on) { v.env = 0.f; continue; }   // mono: held, but a lower key wins
 
-            const double f1 = 440.0 * std::exp2 (((double) v.note + (double) bend - 69.0) / 12.0);
+            // pitch with glide: poly = per voice (starts at the previous note), mono = one shared pitch
+            v.pitch += ((double) v.note - v.pitch) * glideCoef;
+            double pch = (mono && on) ? monoPitch : v.pitch;
+            if (gliss) pch = std::round (pch);
+            const double f1 = 440.0 * std::exp2 ((pch + (double) bend - 69.0) / 12.0);
             const double f2 = f1 * 1.004;                       // ~7 cent detune
             const double d1 = std::min (0.45, f1 / sr), d2 = std::min (0.45, f2 / sr);
             v.p1 += d1; if (v.p1 >= 1.0) v.p1 -= 1.0;
@@ -879,12 +927,13 @@ public:
     }
 
 private:
-    struct Voice { int note = -1; bool held = false; double p1 = 0, p2 = 0; float env = 0.f; uint32_t age = 0; };
+    struct Voice { int note = -1; bool held = false; double p1 = 0, p2 = 0, pitch = 0; float env = 0.f; uint32_t age = 0; };
     Voice voices[6];
     bool mono = false;
     double sr = 44100.0;
     float atk = 0.01f, rel = 0.001f, bend = 0.f;
     uint32_t clock = 0;
+    float glide = 0.f; double glideCoef = 1.0, lastPitch = 60.0, monoPitch = 60.0; bool haveLast = false, gliss = false, monoInit = false;
 };
 
 } // namespace talker

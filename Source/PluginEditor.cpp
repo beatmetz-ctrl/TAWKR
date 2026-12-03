@@ -23,6 +23,39 @@ namespace
     const Colour silverCol   { 0xffcfc8b4 };
     const Colour tealCol     { 0xff4a9a8c };
     const Colour purpleCol   { 0xff8a5fa8 };
+    // v0.9: neue Knob-Akzente (nicht in der deal8-Palette): Hellblau fuer VOICE + sechs neue
+    const Colour skyCol      { 0xff6fb7e6 };
+    const Colour greenCol    { 0xff4f9a4a };
+    const Colour limeCol     { 0xffc2d23a };
+    const Colour pinkCol     { 0xffe07aa6 };
+    const Colour indigoCol   { 0xff4b55b0 };
+    const Colour wineCol     { 0xff9c2f5f };
+    const Colour mintCol     { 0xff7fd1b0 };
+
+    // v0.9: gemeinsame Geometrie (resized + LookAndFeel + paint muessen dasselbe wissen)
+    float knobRadius (float m)   { return 0.72f * juce::jmax (10.f, m * 0.5f - 15.f); }
+    float dotRingR  (float r)    { return r + 8.f; }                       // LED-Ring, eng am Knob
+    float dotRadius (float r)    { return juce::jmax (1.3f, r * 0.085f); }
+    float ringExtent (float r)   { return dotRingR (r) + dotRadius (r) * 2.5f; }
+    float dialBelow  (float r)   { return r + 5.f; }                       // unter dem Knob ist der Ring offen -> Readout rueckt hoch
+
+    // v0.9: weicher Glow, Verlauf rot (innen) -> orange -> gelb (aussen) -> transparent
+    void glowDot (Graphics& g, juce::Point<float> d, float dotR, float lit)
+    {
+        const float R = dotR * 3.8f;
+        juce::ColourGradient gr (Colour (0xffcc0000).withAlpha (0.60f * lit), d.x, d.y,
+                                 Colour (0xffffd040).withAlpha (0.f), d.x + R, d.y, true);
+        gr.addColour (0.30, Colour (0xffe03a08).withAlpha (0.40f * lit));
+        gr.addColour (0.62, Colour (0xfff58a1e).withAlpha (0.16f * lit));
+        gr.addColour (0.85, Colour (0xffffc030).withAlpha (0.05f * lit));
+        g.setGradientFill (gr);
+        g.fillEllipse (Rectangle<float> (2.f * R, 2.f * R).withCentre (d));
+        const float a = 0.30f + 0.70f * lit;   // Kern: roter LED-Punkt, kleiner Highlight
+        juce::ColourGradient core (Colour (0xffee4020).withAlpha (a), d.x - dotR * 0.3f, d.y - dotR * 0.3f,
+                                   Colour (0xffcc0000).withAlpha (a), d.x + dotR, d.y + dotR, true);
+        g.setGradientFill (core);
+        g.fillEllipse (Rectangle<float> (2.f * dotR, 2.f * dotR).withCentre (d));
+    }
 
     // Fonts (OFL, eingebettet per juce_add_binary_data): Campana nur fuer den
     // TAWKR-Titel, Barlow SemiCondensed SemiBold fuer alles Uebrige. Eingebettet,
@@ -89,12 +122,17 @@ namespace
         // v0.8.4: roter Glow um den angeschalteten Knopf (deal8-PageTab-Muster
         // in Rot); die Knopf-Komponente hat dafuer Glow-Rand in resized()
         if (on)
-            for (int k = 3; k >= 1; --k)
+        {
+            const int   L    = 16;
+            const float eMax = r.getHeight() * 0.36f;
+            for (int k = L; k >= 1; --k)   // v0.9: viele flache Schichten -> weich ausfadender Glow
             {
-                const float e = (float) k * 1.5f;
-                g.setColour (Colour (0xffcc0000).withAlpha (0.035f * (float) k + 0.03f));
-                g.fillRoundedRectangle (r.expanded (e), 4.f + e);
+                const float t = (float) k / (float) L;
+                g.setColour (Colour (0xffcc0000).interpolatedWith (Colour (0xffffc030), juce::jmin (1.f, t * 1.2f))   // innen rot -> aussen gelb
+                                 .withAlpha (0.075f * std::pow (1.f - t, 1.6f) + 0.004f));
+                g.fillRoundedRectangle (r.expanded (t * eMax), 4.f + t * eMax);
             }
+        }
 
         g.setGradientFill (juce::ColourGradient (Colour (on ? 0xffd23030 : 0xffe6e6e6), r.getX(), r.getY(),
                                                  Colour (on ? 0xff8f0505 : 0xffa4a4a4), r.getX(), r.getBottom(), false));
@@ -142,10 +180,8 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
     // rueckt an die Knobs ran, Knobs <-> Knuepfe bleibt unveraendert).
     const float textH = (float) juce::jmax (13, slider.getTextBoxHeight());
     const float knobH = (float) h - textH;
-    const float rBase = juce::jmax (10.f, juce::jmin ((float) w, knobH) * 0.5f - 15.f);
-    const float r = rBase * 0.72f;   // v0.8.5: 28 % unter Basis -> Body-⌀ ≈ 11.6 mm
-    const auto c = juce::Point<float> ((float) x + (float) w * 0.5f,
-                                       (float) y + knobH * 0.5f + knobH * 0.11f);
+    const float r = (float) slider.getProperties().getWithDefault ("rad", knobRadius (juce::jmin ((float) w, knobH)));
+    const auto c = juce::Point<float> ((float) x + (float) w * 0.5f, (float) y + ringExtent (r));   // v0.9: Ring-Oberkante direkt am Feldrand
 
     const auto  accent = slider.findColour (juce::Slider::thumbColourId);
     const float angle  = startA + pos * (endA - startA);
@@ -155,8 +191,8 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
     // beleuchtet bis zur Knob-Position (wie der LED-Ring der 0.8.x, aber Dots)
     {
         const int   N    = 21;
-        const float rD   = r + 15.f;
-        const float dotR = juce::jmax (1.3f, r * 0.085f);
+        const float rD   = dotRingR (r);   // v0.9: enger, ersetzt den Strich-Ring (entfallen)
+        const float dotR = dotRadius (r);
         for (int i = 0; i < N; ++i)
         {
             const float a = startA + (endA - startA) * ((float) i + 0.5f) / (float) N;
@@ -168,27 +204,9 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
                 g.setColour (ink.withAlpha (0.22f));
                 g.fillEllipse (juce::Rectangle<float> (dotR * 2.f, dotR * 2.f).withCentre (d));
             }
-            if (lit > 0.01f)    // an: roter Kern mit mehrschichtigem Glow
-            {
-                g.setColour (Colour (0xffcc0000).withAlpha (0.14f * lit));
-                g.fillEllipse (juce::Rectangle<float> (dotR * 5.0f, dotR * 5.0f).withCentre (d));
-                g.setColour (Colour (0xffcc0000).withAlpha (0.26f * lit));
-                g.fillEllipse (juce::Rectangle<float> (dotR * 3.0f, dotR * 3.0f).withCentre (d));
-                g.setColour (Colour (0xffcc0000).withAlpha (0.30f + 0.70f * lit));
-                g.fillEllipse (juce::Rectangle<float> (dotR * 2.f, dotR * 2.f).withCentre (d));
-            }
+            if (lit > 0.01f)
+                glowDot (g, d, dotR, lit);
         }
-    }
-
-    for (int i = 0; i <= 10; ++i)
-    {
-        const float a = startA + (endA - startA) * (float) i / 10.f;
-        const float len = (i % 5 == 0) ? 7.f : 4.5f;
-        const auto  dir = juce::Point<float> (std::sin (a), -std::cos (a));
-
-        g.setColour (ink.withAlpha (0.85f));
-        g.drawLine (juce::Line<float> (c + dir * (r + 4.f), c + dir * (r + 4.f + len)),
-                    (i % 5 == 0) ? 1.8f : 1.1f);
     }
 
     g.setColour (juce::Colours::black.withAlpha (0.35f));
@@ -277,7 +295,10 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
 
     struct Def { const char* id; const char* name; };
     static const Def defs[] = { { "voice", "VOICE" }, { "source", "SOURCE" }, { "drive", "DRIVE" },
-                                { "sat", "SAT" }, { "high", "SIBILANTS" }, { "out", "OUT" } };
+                                { "sat", "SAT" }, { "high", "SIBILANTS" }, { "out", "OUT" },
+                                { "release", "CARRIER RELEASE" }, { "glide", "CARRIER GLIDE" },
+                                { "tattack", "TRANSIENT ATTACK" }, { "tsustain", "TRANSIENT SUSTAIN" },
+                                { "vowel", "VOWEL" }, { "chorusmix", "CHORUS DRY/WET" } };
 
     for (size_t i = 0; i < knobs.size(); ++i)
     {
@@ -290,8 +311,9 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
         k.slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
 
         // v0.8.3: bunte deal8-Knobs -- jeder Regler eine eigene Akzentfarbe
-        // (VOICE=Orange, SOURCE=Gelb, DRIVE=Rot, SAT=Lila, SIBILANTS=Teal, OUT=Silber)
-        static const Colour knobAccents[6] = { orangeCol, mustardCol, redCol, purpleCol, tealCol, silverCol };
+        // (VOICE=Hellblau, SOURCE=Gelb, DRIVE=Rot, SAT=Lila, SIBILANTS=Teal, OUT=Silber)
+        static const Colour knobAccents[12] = { skyCol, mustardCol, redCol, purpleCol, tealCol, silverCol,
+                                                greenCol, limeCol, pinkCol, indigoCol, wineCol, mintCol };
         k.slider.setColour (juce::Slider::thumbColourId, knobAccents[i]);
 
         k.label.setText (defs[i].name, juce::dontSendNotification);
@@ -378,9 +400,9 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     addAndMakeVisible (keyboard);
 
     setResizable (true, true);
-    setResizeLimits (480, 322, 1280, 860);
-    getConstrainer()->setFixedAspectRatio (640.0 / 430.0);
-    setSize (640, 430);
+    setResizeLimits (480, 363, 1280, 968);
+    getConstrainer()->setFixedAspectRatio (640.0 / 484.0);   // v0.9: zweite Reglerreihe (+54 px; Logo/Meter bleiben frei)
+    setSize (640, 484);
 
     // v0.8.3: Sicherheitsnetz nach dem State-Restore -- INTERN/EXTERN duerfen
     // nie beide aus sein; trifft das doch zu (alter Song-State), erzwingt INTERN.
@@ -427,25 +449,33 @@ void TalkerEditor::resized()
     auto switchRow = grid.removeFromBottom ((int) (36.f * s));   // v0.8.4: 4 px mehr, damit der Knopf-Glow Platz hat
 
     const int colW = grid.getWidth() / 6;
-    // Dial maximal gross (breitenlimitiert), Label/Readout direkt dran;
-    // v0.8.4: Block unten verankert -- Abstand zu den Knuepfen klein statt
-    // vertikal gemittelt
-    const int labelH = (int) (13.f * s);
-    const int txtH   = (int) (16.f * s);   // v0.8.5: Readout so gross wie die Knuepfe (48x16)
-    const int dialD  = juce::jmin (colW - (int) (6.f * s), grid.getHeight() - labelH - txtH);
-    const int blockH = labelH + dialD + txtH;
-    const int yOff   = juce::jmax (0, (grid.getHeight() - blockH) - (int) (3.f * s));
+    // v0.9: zwei Reglerreihen. Zelle = Beschriftung / Dial (eng, nur LED-Ring) / Readout, ohne Luft
+    // dazwischen. Beschriftung hat dieselbe Schrift wie der Readout. Untere Reihe sitzt wie bisher
+    // direkt ueber den Knuepfen, die obere darueber.
+    const int txtH   = juce::jmax (13, (int) (16.f * s));   // Readout- UND Beschriftungs-Hoehe
+    const float m    = (float) (colW - (int) (6.f * s));
+    const float rad  = knobRadius (m);
+    const int   dialH = (int) std::ceil (ringExtent (rad) + dialBelow (rad));
+    const int   cellH = txtH + dialH + txtH;
+    const int   gap   = (int) (10.f * s);   // Luft zwischen Readout der oberen und Beschriftung der unteren Reihe
+    const int   yLow  = grid.getBottom() - (int) (12.f * s) - cellH;   // Knuepfe weiter weg von der unteren Reihe
+    const int   yUp   = yLow - gap - cellH;
     for (size_t i = 0; i < knobs.size(); ++i)
     {
-        auto c = Rectangle<int> (grid.getX() + (int) i * colW, grid.getY() + yOff, colW, blockH)
+        const int col = (int) (i % 6);
+        auto c = Rectangle<int> (grid.getX() + col * colW, i < 6 ? yUp : yLow, colW, cellH)
                      .reduced ((int) (3.f * s), 0);
         auto& k = knobs[i];
-        k.label.setFont (sansBold (10.5f * s));
+        k.label.setFont (sansBold ((float) txtH * 0.72f));   // gleiche Schrift wie die Werteanzeige
         k.label.setColour (juce::Label::textColourId, ink);
-        k.label.setBounds (c.removeFromTop (labelH));   // Headline direkt am Dial
+        k.label.setBounds (c.removeFromTop (txtH));
+        k.slider.getProperties().set ("rad", rad);
         k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, (int) (48.f * s), txtH);
-        k.slider.setBounds (c);   // Dial fuellt die Zelle, Readout sitzt direkt unterm Dial
+        k.slider.setBounds (c);
     }
+    const float ext = ringExtent (rad);
+    alignL = (float) grid.getX() + (float) colW * 0.5f - ext;                 // aeusserer LED-Ring VOICE
+    alignR = (float) grid.getX() + (float) colW * 5.5f + ext;                 // aeusserer LED-Ring OUT
 
     // Knuepfe: blank, 25 % schmaler als die 4er-Variante, einer je Knopf-Spalte;
     // Beschriftung als Label direkt darunter.
@@ -505,8 +535,8 @@ void TalkerEditor::paint (Graphics& g)
     // oben, und der Gap beider zur Knob-Reihe ist halbiert.
     const auto h = headerArea.toFloat();
     const float barH = 18.f * s;
-    const float gridX = face.getX() + 10.f * s;
-    const float gridR = face.getRight() - 10.f * s;
+    const float gridX = alignL > 0.f ? alignL : face.getX() + 10.f * s;   // v0.9: Logo buendig mit VOICE
+    const float gridR = alignR > 0.f ? alignR : face.getRight() - 10.f * s; // Meter buendig mit OUT
     const auto titleArea = Rectangle<float> (gridX + 3.f * s, h.getY() + barH + 20.f * s,
                                              350.f * s, 86.f * s);
     g.setFont (titleFont (85.3f * s));   // Campana, gefuellt, 1/3 groesser

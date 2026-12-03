@@ -56,7 +56,9 @@ private:
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> att;
     };
 
-    std::array<Knob, 6> knobs;       // voice, source, drive, sat, high, out
+    std::array<Knob, 12> knobs;      // [0..5] voice, source, drive, sat, high, out (obere Reihe)
+                                     // [6..11] release, glide, t.attack, t.sustain, vowel, chorus dry/wet (untere Reihe)
+    float alignL = 0.f, alignR = 0.f;   // Ring-Aussenkanten der ersten/letzten Knob-Spalte (Logo/Meter buendig)
     std::array<Switch, 6> switches;  // [0] v bypass, [1] s bypass, [2] intern, [3] extern, [4] mono, [5] chorus
     juce::MidiKeyboardComponent keyboard;
 

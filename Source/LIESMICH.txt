@@ -1,12 +1,23 @@
-TAWKR v0.8.5 - ein Sound (Nu Vo), deal8-CI, 6 Knopfreiber, Chorus, Campana/Barlow-Fonts
+﻿TAWKR v0.9.0 - ein Sound (Nu Vo), deal8-CI, 12 Knopfreiber, Chorus, Campana/Barlow-Fonts
 
 Drop-in: diese 5 Dateien in dein Source-Verzeichnis kopieren (ersetzen), plus
   Source/fonts/Campana.otf (TAWKR-Titel) und
   Source/fonts/BarlowSemiCondensed-SemiBold.ttf (alles Uebrige), beide OFL.
   CMakeLists benoetigt juce_add_binary_data(TalkerData ...) + TalkerData-Link.
 
+NEU in 0.9.0
+  - Neue 2. Reglerreihe (6 Knobs): RELEASE (Carrier-Release 1.2 ms .. 1 s,
+    exponentiell), GLIDE (Portamento 0 .. 500 ms, obere Haelfte = Glissando in
+    Halbtonschritten 50 .. 500 ms), ATTACK + SUSTAIN (Transient-Shaper auf dem
+    trockenen Oberband der Sibilanten, -/+ %), VOWEL (trockener Oberton-Anteil
+    waehrend Vokalen/Nasalen), CHORUS DRY/WET (50 % = bisheriger Klang, der
+    CHORUS-Schalter bleibt An/Aus).
+  - Fenster 640x484 (+54 px fuer die 2. Reihe); Logo/Meter bleiben an den
+    aeusseren Knob-Spalten buendig. Neue Knob-Akzente (Hellblau fuer VOICE +
+    sechs eigene Farben), weicherer rot zu gelb ausfadender Glow.
+
 NEU in 0.8.5
-  - Knobs weitere 10 % kleiner: Body-Durchmesser jetzt ≈ 43.9 px ≈ 11.6 mm
+  - Knobs weitere 10 % kleiner: Body-Durchmesser jetzt ~ 43.9 px ~ 11.6 mm
     (Faktor 0.72 auf die Zell-Basis). Dots/Ticks/Zeiger schrumpfen mit.
   - Readouts in Knopf-Groesse (48x16) und naeher an den Dials: das Dial-Zentrum
     sitzt tiefer im Feld, der Abstand Dial -> Readout ist etwa halbiert. Der
@@ -51,7 +62,7 @@ NEU in 0.8.3
     der andere an; im Prozessor gilt INTERN als Fallback-Default.
 
 NEU in 0.8.2
-  - 6 Knopfreiber, einer unter jedem Regler: V BYPASS (geformter Carrier mit
+  - 12 Knopfreiber, einer unter jedem Regler: V BYPASS (geformter Carrier mit
     Drive + Sat direkt auf den Ausgang - Synth spielt wie ein reiner Synth),
     S BYPASS (trockene Stimme, gewinnt gegen V BYPASS), INTERN und EXTERN
     (exklusive Carrier-Quelle, klick schaltet den anderen aus), MONOPHON,

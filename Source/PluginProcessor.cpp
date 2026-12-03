@@ -32,6 +32,12 @@ TalkerAudioProcessor::TalkerAudioProcessor()
     pChorus    = apvts.getRawParameterValue ("chorus");
     pVByp      = apvts.getRawParameterValue ("voiceBypass");
     pExtern    = apvts.getRawParameterValue ("extern");
+    pRelease   = apvts.getRawParameterValue ("release");
+    pGlide     = apvts.getRawParameterValue ("glide");
+    pTAtt      = apvts.getRawParameterValue ("tattack");
+    pTSus      = apvts.getRawParameterValue ("tsustain");
+    pVowel     = apvts.getRawParameterValue ("vowel");
+    pChorusMix = apvts.getRawParameterValue ("chorusmix");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::createLayout()
@@ -52,6 +58,37 @@ juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::create
                juce::NormalisableRange<float> (0.f, 1.3f, 0.01f), 1.0f));
     l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "high", 1 }, "Sibilants",
                juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.5f));   // 0.5 = dry top end at unity
+    // ---- 2nd row (v0.9) ----
+    // RELEASE: carrier release after key-up, 1.2 ms (= old fixed value) .. 1 s, exponential
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "release", 1 }, "Release",
+               juce::NormalisableRange<float> (0.f, 1.f, 0.001f), 0.f,
+               Attr().withStringFromValueFunction ([] (float v, int)
+               {
+                   const float ms = 1.2f * std::pow (833.f, v);
+                   return ms < 100.f ? juce::String (ms, 1) + " ms" : juce::String (ms / 1000.f, 2) + " s";
+               })));
+    // GLIDE: 0 = off | 0..50 % portamento (smooth, up to 0.5 s) | 50..100 % glissando (semitone steps, 0.05..0.5 s)
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "glide", 1 }, "Glide",
+               juce::NormalisableRange<float> (0.f, 1.f, 0.001f), 0.f,
+               Attr().withStringFromValueFunction ([] (float v, int)
+               {
+                   if (v < 0.005f) return juce::String ("OFF");
+                   if (v <= 0.5f)  return "P " + juce::String (juce::roundToInt (v / 0.5f * 500.f)) + " ms";
+                   return "G " + juce::String (juce::roundToInt ((0.05f + (v - 0.5f) / 0.5f * 0.45f) * 1000.f)) + " ms";
+               })));
+    // ATTACK / SUSTAIN: transient shaper on the dry high band (sibilants), -12..+12 dB, 0.5 = neutral
+    auto pct = [] (float v, int) { const int p = juce::roundToInt ((v - 0.5f) * 200.f); return (p > 0 ? "+" : "") + juce::String (p) + "%"; };
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "tattack", 1 }, "Attack",
+               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.5f, Attr().withStringFromValueFunction (pct)));
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "tsustain", 1 }, "Sustain",
+               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.5f, Attr().withStringFromValueFunction (pct)));
+    // VOWEL: how much dry top end passes during vowels/nasals (not plosive, not sibilant); 0.30 = 0.20 gain = -14 dB
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "vowel", 1 }, "Vowel",
+               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.30f));
+    // CHORUS DRY/WET: Wet-Anteil des Choruses; 50 % = bisheriger Klang. Der CHORUS-Schalter bleibt der An/Aus.
+    l.add (std::make_unique<juce::AudioParameterFloat> (ParameterID { "chorusmix", 1 }, "Chorus Dry/Wet",
+               juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.5f,
+               Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v * 100.f)) + "%"; })));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "synth", 1 }, "Internal Synth", true));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "extern", 1 }, "External Carrier", false));
     l.add (std::make_unique<juce::AudioParameterBool> (ParameterID { "voiceBypass", 1 }, "Voice Bypass", false));
@@ -105,6 +142,9 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // synthetic sibilance noise only 30%.  SIBILANTS knob: 0.5 = dry top end at unity,
     // 1.0 = +6 dB (2x), 0.25 = fully faded out.
     core.setHfPass (7000.f, 2.0f * pHigh->load(), 0.3f);
+    core.setSibShape (0.67f * pVowel->load(), 2.f * (pTAtt->load() - 0.5f), 2.f * (pTSus->load() - 0.5f));
+    saw.setRelease (0.0012f * std::pow (833.f, pRelease->load()));
+    saw.setGlide (pGlide->load());
     const bool externOn = pExtern->load() > 0.5f;   // EXTERN: nur die Sidechain speist den Vocoder
     // v0.8.3: Invariante -- INTERN/EXTERN koennen nie beide aus sein (die UI
     // erzwingt das). Faellt der Zustand doch mal auf "beide aus" (alter Song-
@@ -177,6 +217,7 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         // Juno-Style-Chorus nach dem Core, vor dem Out-Gain; fest verdrahtet,
         // nur AN/AUS. Soft-Bypass blendet den Wet-Anteil in ~10 ms ein/aus.
         // Bypass (B) = trocken: dann schaltet der Chorus sich selbst ab.
+        chorus.setAmount (pChorusMix->load());
         chorus.setOn (! bypassed && pChorus->load() > 0.5f);
         chorus.process (y0, y1);
 

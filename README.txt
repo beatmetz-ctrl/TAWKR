@@ -1,4 +1,4 @@
-TalkerLPC - TAWKR: Talker-style LPC vocoder (VST3, JUCE 8)
+﻿TalkerLPC - TAWKR: Talker-style LPC vocoder (VST3, JUCE 8)
 
 Use:
   1. Put the plugin on the VOCAL track (mic = plugin input = VOICE).
@@ -18,7 +18,10 @@ Defaults: VOICE/SOURCE/DRIVE/SAT = 1.0 (range to 1.3), SIBILANTS 0.5 = unity
 steady vowel top end rides slightly lower.
 UI fonts embedded: Campana (TAWKR title), Barlow SemiCondensed (the rest) -
 looks identical on every machine.
-v0.8.5: knobs 10% smaller again (body dia ~11.6 mm), readouts now button-sized
+v0.9.0: second knob row with six new controls - RELEASE (carrier release 1.2 ms .. 1 s),
+GLIDE (portamento, upper half = glissando in semitone steps), ATTACK/SUSTAIN (transient
+shaper on the sibilant top end, -/+ %), VOWEL (dry top end during vowels), CHORUS DRY/WET.
+New knob accents, softer glow, window now 640x484. Also v0.8.5: knobs 10% smaller again (body dia ~11.6 mm), readouts now button-sized
 (48x16) and pulled closer to the dials, logo 1/3 bigger with 10 mm top clearance,
 meter box same top clearance, both header elements sit closer to the knob row.
 v0.8.4: LED dot rings around the knobs light up to the knob position, active
