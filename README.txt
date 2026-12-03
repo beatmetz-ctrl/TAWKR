@@ -18,6 +18,13 @@ Defaults: VOICE/SOURCE/DRIVE/SAT = 1.0 (range to 1.3), SIBILANTS 0.5 = unity
 steady vowel top end rides slightly lower.
 UI fonts embedded: Campana (TAWKR title), Barlow SemiCondensed (the rest) -
 looks identical on every machine.
+v0.9.1: header gap to the colour bar halved (10 px) and logo + meter box now
+share the exact same top edge (the title's ink top is measured via glyph
+metrics and aligned to the box). Small centered "MeatTheBeat" caption under the
+keyboard. Gimmick: click the TAWKR logo to play a spoken "TAWKR" sample once
+through the voice chain (embedded in the binary, no file needed at runtime;
+the internal synth plays a fixed A2 underneath while it runs; INTERN/EXTERN,
+MONO and the bypass switches are left untouched).
 v0.9.0: second knob row with six new controls - RELEASE (carrier release 1.2 ms .. 1 s),
 GLIDE (portamento, upper half = glissando in semitone steps), ATTACK/SUSTAIN (transient
 shaper on the sibilant top end, -/+ %), VOWEL (dry top end during vowels), CHORUS DRY/WET.

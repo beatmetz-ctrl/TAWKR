@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "BinaryData.h"   // v0.9.1: tawkr.wav (Logo-Klick-Carrier-Test)
 #include <cmath>
 
 namespace
@@ -38,6 +39,8 @@ TalkerAudioProcessor::TalkerAudioProcessor()
     pTSus      = apvts.getRawParameterValue ("tsustain");
     pVowel     = apvts.getRawParameterValue ("vowel");
     pChorusMix = apvts.getRawParameterValue ("chorusmix");
+
+    buildTestSample();   // v0.9.1: gesprochenes TAWKR aus dem Binary laden
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout TalkerAudioProcessor::createLayout()
@@ -109,6 +112,28 @@ bool TalkerAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
         && (sc.isDisabled() || sc == mono || sc == stereo);
 }
 
+void TalkerAudioProcessor::buildTestSample()
+{
+    // Source/tawkr.wav (mono, 44.1 kHz, 16 bit, ~1.08 s) ist per
+    // juce_add_binary_data fest ins Binary gebacken - kein Pfad-Zeug zur Laufzeit.
+    // Bei leerem Binary scheitert der Reader -> Rueckkehr.
+    std::unique_ptr<juce::InputStream> in (new juce::MemoryInputStream (
+        BinaryData::tawkr_wav, (size_t) BinaryData::tawkr_wavSize, false));
+    std::unique_ptr<juce::AudioFormatReader> r (
+        juce::WavAudioFormat().createReaderFor (in.release(), true));
+    if (r == nullptr)
+        return;
+
+    const int len = (int) r->lengthInSamples;
+    if (len <= 0)
+        return;
+
+    rawSampleRate = r->sampleRate;
+    juce::AudioBuffer<float> tmp (1, len);
+    r->read (&tmp, 0, len, 0, true, true);
+    rawSample.assign (tmp.getReadPointer (0), tmp.getReadPointer (0) + len);
+}
+
 void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
 {
     core.prepare (sampleRate);
@@ -117,6 +142,42 @@ void TalkerAudioProcessor::prepareToPlay (double sampleRate, int)
     outGain.reset (sampleRate, 0.02);
     outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     setLatencySamples (core.getLatencySamples());
+    procSr = sampleRate;
+
+    // v0.9.1: Test-Sample auf die aktuelle Rate bringen (linear) und auf
+    // -6 dBFS Peak normalisieren; vGain (VOICE-Regler, Default 2x) faehrt es dann.
+    testSample.clear();
+    testPos = -1;
+    if (! rawSample.empty())
+    {
+        if (std::abs (sampleRate - rawSampleRate) < 1.0)
+        {
+            testSample = rawSample;
+        }
+        else
+        {
+            const int outLen = juce::jmax (1, (int) ((double) rawSample.size() * sampleRate / rawSampleRate));
+            testSample.resize ((size_t) outLen);
+            for (int i = 0; i < outLen; ++i)
+            {
+                const double src = (double) i * rawSampleRate / sampleRate;
+                const int    i0  = juce::jlimit (0, (int) rawSample.size() - 1, (int) src);
+                const int    i1  = juce::jmin ((int) rawSample.size() - 1, i0 + 1);
+                const float  f   = (float) (src - (double) i0);
+                testSample[(size_t) i] = rawSample[(size_t) i0] * (1.f - f) + rawSample[(size_t) i1] * f;
+            }
+        }
+
+        float peak = 0.f;
+        for (auto s : testSample)
+            peak = juce::jmax (peak, std::abs (s));
+        if (peak > 0.0001f)
+        {
+            const float g = 0.5f / peak;   // 0.5 = -6 dBFS
+            for (auto& s : testSample)
+                s *= g;
+        }
+    }
 }
 
 void TalkerAudioProcessor::handleMidi (const juce::MidiMessage& m)
@@ -134,10 +195,24 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     keyboardState.processNextMidiBuffer (midi, 0, numSamples, true);
 
+    // v0.9.1: Logo-Klick-Gimmick -- das eingebettete, gesprochene TAWKR-Sample
+    // laeuft einmal durch die Voice-Kette, damit man den Carrier-Sound mit den
+    // aktuellen Reglern direkt hoeren kann. Solange der Test laeuft, spielt das
+    // interne Synth einen fixen Ton (A2) darunter und die Voice-Eingabe kommt
+    // aus dem Sample (30 ms Fades an/aus). Es werden keine Parameter veraendert
+    // (INTERN/EXTERN, MONO, BYPASS bleiben unangetastet) -- nach dem Test ist
+    // alles exakt wie vorher. Ein erneuter Klick startet den Test neu.
+    if (testRequested.exchange (false) && ! testSample.empty())
+    {
+        testPos = 0;
+        saw.noteOn (45);   // A2 waehrend des Tests
+    }
+    const bool testActive = testPos >= 0;
+
     core.setParams (kFixedMode, kFixedCons, kFixedFormant, kFixedDrive);
     core.setOutLp (kFixedOutLpf);
     core.setCarrierShape (pDrive->load(), pSat->load());
-    saw.setMono (pMono->load() > 0.5f);
+    saw.setMono (testActive || pMono->load() > 0.5f);   // waehrend des Tests: Solo-Trigger
     // natural top end: everything above 7 kHz comes from the dry voice (s/k/t keep their real air),
     // synthetic sibilance noise only 30%.  SIBILANTS knob: 0.5 = dry top end at unity,
     // 1.0 = +6 dB (2x), 0.25 = fully faded out.
@@ -150,9 +225,9 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // erzwingt das). Faellt der Zustand doch mal auf "beide aus" (alter Song-
     // State, API-Zugriff), gilt INTERN als Default statt Stille. EXTERN gewinnt,
     // wenn (ausschliesslich per API) beide anstehen sollten.
-    const bool useSynth = ! externOn;
-    const bool bypassed = pBypass->load() > 0.5f;
-    const bool vBypass  = pVByp->load() > 0.5f;     // V BYPASS: geformter Carrier direkt auf den Ausgang
+    const bool useSynth = testActive || ! externOn;
+    const bool bypassed = ! testActive && pBypass->load() > 0.5f;    // S BYPASS: trockene Stimme durch
+    const bool vBypass  = ! testActive && pVByp->load() > 0.5f;     // V BYPASS: geformter Carrier direkt auf den Ausgang
     const float vGain = 2.f * pVoice->load();
     const float sGain = 4.f * pSource->load();   // doppelter Wirkbereich: SOURCE drueckt deutlich auf den Carrier (Synth + SC)
     outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
@@ -191,7 +266,26 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             ++midiIt;
         }
 
-        const float v = vGain * (vL != nullptr ? 0.5f * (vL[s] + vR[s]) : 0.f);
+        // v0.9.1: waehrend des Logo-Tests ersetzt das Sample die Voice-Eingabe
+        float voiceIn = (vL != nullptr ? 0.5f * (vL[s] + vR[s]) : 0.f);
+        if (testActive)
+        {
+            const int n = (int) testSample.size();
+            if (testPos >= n)
+            {
+                testPos = -1;
+                saw.noteOff (45);   // A2 wieder aus
+            }
+            else
+            {
+                const int   fadeN = juce::jmax (1, (int) (0.03f * procSr));
+                const float fade  = juce::jmin (1.f, (float) testPos / (float) fadeN,
+                                                (float) (n - testPos) / (float) fadeN);
+                voiceIn = testSample[(size_t) testPos] * 2.f * fade;
+                ++testPos;
+            }
+        }
+        const float v = vGain * voiceIn;
 
         float c0 = 0.f, c1 = 0.f;
         if (useSynth)           { saw.next (c0, c1); c0 *= sGain; c1 *= sGain; }

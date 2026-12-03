@@ -399,6 +399,11 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
     keyboard.setColour (juce::MidiKeyboardComponent::shadowColourId, juce::Colours::black.withAlpha (0.4f));
     addAndMakeVisible (keyboard);
 
+    // v0.9.1: Logo-Klick -- spielt das eingebettete, gesprochene TAWKR-Sample
+    // einmal durch die Voice-Kette (Carrier-Test, siehe PluginProcessor.h)
+    addAndMakeVisible (logo);
+    logo.onClick = [this] { proc.requestVoiceTest(); };
+
     setResizable (true, true);
     setResizeLimits (480, 363, 1280, 968);
     getConstrainer()->setFixedAspectRatio (640.0 / 484.0);   // v0.9: zweite Reglerreihe (+54 px; Logo/Meter bleiben frei)
@@ -423,6 +428,7 @@ TalkerEditor::~TalkerEditor()
 
 void TalkerEditor::timerCallback()
 {
+    const float s = (float) getWidth() / 640.f;
     auto smooth = [] (float& cur, float tgt) { cur += (tgt - cur) * 0.35f; };
     smooth (lvl,      proc.meterLevel.load());
     smooth (voiced,   proc.meterVoiced.load());
@@ -430,6 +436,10 @@ void TalkerEditor::timerCallback()
     smooth (carr,     proc.meterCarrier.load());
 
     repaint (headerArea);
+    // v0.9.1: die Meter-Box reicht (nach der Gap-Halbierung) bis ~96 px, der
+    // Header hoert bei 74 px auf -- also auch den Streifen darunter zeichnen.
+    repaint (juce::Rectangle<int> (0, headerArea.getBottom(), getWidth(),
+                                   (int) (30.f * s)));
 }
 
 void TalkerEditor::resized()
@@ -442,7 +452,10 @@ void TalkerEditor::resized()
     b.removeFromRight (wood);
 
     headerArea = b.removeFromTop ((int) (74.f * s));   // v0.8.3: Platz fuer Farb-Linie + groesseres Logo
-    keyboard.setBounds (b.removeFromBottom ((int) (120.f * s)).reduced ((int) (10.f * s), (int) (8.f * s)));
+    auto kbStrip = b.removeFromBottom ((int) (120.f * s));
+    auto capRow  = kbStrip.removeFromBottom ((int) (16.f * s));   // v0.9.1: MeatTheBeat-Zeile (paint)
+    juce::ignoreUnused (capRow);
+    keyboard.setBounds (kbStrip.reduced ((int) (10.f * s), (int) (6.f * s)));
     keyboard.setKeyWidth (22.f * s);
 
     auto grid = b.reduced ((int) (10.f * s), (int) (2.f * s));
@@ -476,6 +489,12 @@ void TalkerEditor::resized()
     const float ext = ringExtent (rad);
     alignL = (float) grid.getX() + (float) colW * 0.5f - ext;                 // aeusserer LED-Ring VOICE
     alignR = (float) grid.getX() + (float) colW * 5.5f + ext;                 // aeusserer LED-Ring OUT
+
+    // v0.9.1: Klick-Flaeche ueber dem Logo (Carrier-Test) -- dieselbe Oberkante
+    // wie die Meter-Box (18 px Farb-Linie + 10 px Luft), unten knapp ueber der
+    // 1. Knob-Reihe (yUp ~ 152 px), damit die Regler klickbar bleiben.
+    logo.setBounds (juce::Rectangle<int> ((int) (alignL + 3.f * s), (int) (28.f * s),
+                                          (int) (320.f * s), (int) (110.f * s)));
 
     // Knuepfe: blank, 25 % schmaler als die 4er-Variante, einer je Knopf-Spalte;
     // Beschriftung als Label direkt darunter.
@@ -529,23 +548,29 @@ void TalkerEditor::paint (Graphics& g)
     g.setColour (juce::Colours::black.withAlpha (0.25f));
     g.fillRect (face.getX() + 2.5f * s, 16.5f * s, face.getWidth() - 5.f * s, 1.5f * s);
 
-    // header: v0.8.5 -- Logo linksbuendig mit der linksten Knob-Spalte, min.
-    // 10 mm (38 px) Abstand nach oben, ein Drittel groesser (85.3 px); Meter-
-    // Box rechtsbuendig mit der rechten Knob-Spalte, gleicher Abstand nach
-    // oben, und der Gap beider zur Knob-Reihe ist halbiert.
+    // header: v0.8.5 -- Logo linksbuendig mit der linksten Knob-Spalte, Meter-
+    // Box rechtsbuendig mit der rechten Knob-Spalte.
+    // v0.9.1: der Gap zur Farb-Linie ist halbiert (10 px), und Logo + Meter-Box
+    // haben exakt dieselbe Oberkante: der TAWKR-Titel wird per GlyphArrangement
+    // mit gemessener Tinte-Oberkante auf die Meter-Box gelegt, statt die Zeile
+    // vertikal zu zentrieren (so funktioniert es auch nach Font-Aenderungen).
     const auto h = headerArea.toFloat();
     const float barH = 18.f * s;
+    const float top = h.getY() + barH + 10.f * s;   // gemeinsame Oberkante Logo + Meter-Box
     const float gridX = alignL > 0.f ? alignL : face.getX() + 10.f * s;   // v0.9: Logo buendig mit VOICE
     const float gridR = alignR > 0.f ? alignR : face.getRight() - 10.f * s; // Meter buendig mit OUT
-    const auto titleArea = Rectangle<float> (gridX + 3.f * s, h.getY() + barH + 20.f * s,
-                                             350.f * s, 86.f * s);
-    g.setFont (titleFont (85.3f * s));   // Campana, gefuellt, 1/3 groesser
+
+    juce::GlyphArrangement title;
+    title.addLineOfText (titleFont (85.3f * s), "TAWKR", 0.f, 0.f);   // Baseline bei y
+    const auto inkBox = title.getBoundingBox (0, title.getNumGlyphs(), false);
+    title.clear();
+    title.addLineOfText (titleFont (85.3f * s), "TAWKR", gridX + 3.f * s, top - inkBox.getY());
     g.setColour (ink);
-    g.drawText ("TAWKR", titleArea, juce::Justification::centredLeft, false);
+    title.draw (g);
 
     // Pegel-Kasten: schwarze Segment-Anzeige; die 3 LEDs als Kaestchen derselben
     // Anzeige-Familie (VOICED gruen / UNVOICED rot / CARRIER amber)
-    const auto box = Rectangle<float> (gridR - 226.f * s, h.getY() + barH + 20.f * s, 226.f * s, 68.f * s);
+    const auto box = Rectangle<float> (gridR - 226.f * s, top, 226.f * s, 68.f * s);
     g.setColour (Colour (0xff0d0a08));
     g.fillRoundedRectangle (box, 3.f * s);
     g.setColour (juce::Colours::white.withAlpha (0.13f));
@@ -595,6 +620,11 @@ void TalkerEditor::paint (Graphics& g)
         g.fillRoundedRectangle (seg, 1.5f * s);
     }
 
+    // v0.9.1: kleine, mittige MeatTheBeat-Zeile unter dem Keyboard
+    g.setFont (sansBold (9.5f * s));
+    g.setColour (ink.withAlpha (0.8f));
+    g.drawText ("MeatTheBeat", Rectangle<float> (face.getX(), H - 16.f * s, face.getWidth(), 16.f * s),
+                juce::Justification::centred, false);
 }
 
 

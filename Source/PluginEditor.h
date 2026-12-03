@@ -4,6 +4,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <memory>
 
 // deal8-CI look (v0.8.3): walnut side planks + cream gradient face + orange/brown/mustard
@@ -55,6 +56,23 @@ private:
         juce::Label label;           // caption lives UNDER the switch, not on it
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> att;
     };
+
+    // v0.9.1: unsichtbare Klick-Flaeche ueber dem TAWKR-Logo (Hand-Cursor) --
+    // Klick = eingebettetes TAWKR-Sample einmal durch die Voice-Kette spielen
+    // (Carrier-Test, siehe PluginProcessor.h).
+    struct LogoButton : juce::Component
+    {
+        std::function<void()> onClick;
+        LogoButton()
+        {
+            setMouseCursor (juce::MouseCursor::PointingHandCursor);
+            setInterceptsMouseClicks (true, false);
+        }
+        void paint (juce::Graphics&) override {}
+        void mouseDown (const juce::MouseEvent&) override { if (onClick) onClick(); }
+    };
+
+    LogoButton logo;
 
     std::array<Knob, 12> knobs;      // [0..5] voice, source, drive, sat, high, out (obere Reihe)
                                      // [6..11] release, glide, t.attack, t.sustain, vowel, chorus dry/wet (untere Reihe)

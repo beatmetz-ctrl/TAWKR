@@ -1,9 +1,23 @@
-﻿TAWKR v0.9.0 - ein Sound (Nu Vo), deal8-CI, 12 Knopfreiber, Chorus, Campana/Barlow-Fonts
+﻿TAWKR v0.9.1 - ein Sound (Nu Vo), deal8-CI, 12 Knopfreiber, Chorus, Campana/Barlow-Fonts
 
-Drop-in: diese 5 Dateien in dein Source-Verzeichnis kopieren (ersetzen), plus
-  Source/fonts/Campana.otf (TAWKR-Titel) und
-  Source/fonts/BarlowSemiCondensed-SemiBold.ttf (alles Uebrige), beide OFL.
+Drop-in: diese 6 Dateien in dein Source-Verzeichnis kopieren (ersetzen), plus
+  Source/fonts/Campana.otf (TAWKR-Titel) plus
+  Source/fonts/BarlowSemiCondensed-SemiBold.ttf (alles Uebrige), beide OFL, plus
   CMakeLists benoetigt juce_add_binary_data(TalkerData ...) + TalkerData-Link.
+  Source/tawkr.wav: gesprochenes "TAWKR" (mono/44k1/16bit), wird ins Binary gebacken.
+
+NEU in 0.9.1
+  - Header: Abstand Farb-Linie -> Meter-Box halbiert (10 px), und Logo +
+    Meter-Box sitzen exakt auf derselben Oberkante (die Tinte-Oberkante des
+    TAWKR-Titels wird per Glyph-Metriken gemessen und auf die Meter-Box
+    ausgerichtet - nicht mehr vertikal zentriert).
+  - "MeatTheBeat" klein und mittig unter dem Keyboard.
+  - Gimmick: TAWKR-Logo anklicken (Hand-Cursor) -> das eingebettete, gesprochene
+    TAWKR-Sample (Source/tawkr.wav, ins Binary gebacken) laeuft einmal durch
+    die Voice-Kette (Carrier-Test): das interne Synth spielt dabei einen fixen
+    A2-Ton, die Voice-Eingabe kommt aus dem Sample (30 ms Fades, Peak -6 dBFS,
+    bei anderer Samplerate linear angepasst). Keine Parameter werden veraendert;
+    erneuter Klick startet neu. Die Meter (incl. CARRIER-LED) zeigen mit an.
 
 NEU in 0.9.0
   - Neue 2. Reglerreihe (6 Knobs): RELEASE (Carrier-Release 1.2 ms .. 1 s,

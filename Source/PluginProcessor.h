@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_formats/juce_audio_formats.h>   // v0.9.1: WAV-Reader fuer das Test-Sample
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -124,14 +125,29 @@ public:
     juce::MidiKeyboardState keyboardState;   // on-screen keyboard
     std::atomic<float> meterLevel { 0.f }, meterVoiced { 0.f }, meterUnvoiced { 0.f }, meterCarrier { 0.f };
 
+    // v0.9.1: Logo-Klick-Gimmick -- spielt das eingebettete, gesprochene
+    // TAWKR-Sample einmal durch die Voice-Kette (Carrier-Test). Es werden keine
+    // Parameter veraendert; solange der Test laeuft, spielt das interne Synth
+    // einen fixen Ton (A2) darunter.
+    void requestVoiceTest() { testRequested.store (true, std::memory_order_release); }
+
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void handleMidi (const juce::MidiMessage& m);
+    void buildTestSample();   // v0.9.1: BinaryData::tawkr_wav laden
 
     talker::Core core;
     talker::PolySaw saw;
     talker::JunoChorus chorus;   // Juno-Style, fest verdrahtet, nur AN/AUS
     juce::SmoothedValue<float> outGain;
+
+    // v0.9.1: Carrier-Test-Sample (gesprochenes TAWKR)
+    std::atomic<bool> testRequested { false };
+    std::vector<float> rawSample;      // Original-44k1-Mono aus dem Binary
+    std::vector<float> testSample;     // auf die Plugin-Rate gebracht, Peak -6 dBFS
+    double rawSampleRate = 44100.0;
+    double procSr = 48000.0;
+    int    testPos = -1;               // -1 = Test aus
 
     std::atomic<float> *pVoice = nullptr, *pSource = nullptr,
                        *pSynth = nullptr, *pBypass = nullptr, *pOut = nullptr,
