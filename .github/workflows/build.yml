@@ -31,3 +31,12 @@ jobs:
         with:
           name: TalkerLPC-${{ runner.os }}-VST3
           path: build/TalkerLPC_artefacts/Release/VST3/
+
+      # v0.9.4: Standalone mit hochladen (Windows: TAWKR.exe, macOS: TAWKR.app)
+      - name: Upload Standalone
+        uses: actions/upload-artifact@v4
+        with:
+          name: TalkerLPC-${{ runner.os }}-Standalone
+          path: |
+            build/TalkerLPC_artefacts/Release/Standalone/*
+            !build/TalkerLPC_artefacts/Release/Standalone/**/*.pdb
