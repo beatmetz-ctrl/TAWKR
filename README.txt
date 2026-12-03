@@ -18,6 +18,9 @@ Defaults: VOICE/SOURCE/DRIVE/SAT = 1.0 (range to 1.3), SIBILANTS 0.5 = unity
 steady vowel top end rides slightly lower.
 UI fonts embedded: Campana (TAWKR title), Barlow SemiCondensed (the rest) -
 looks identical on every machine.
+v0.9.3: knob fix - the cached knob layer of v0.9.2 came out half transparent
+in the host; the knob body is now drawn directly as vectors (wood rim, skirt,
+metal cap) and only the pointer rotates. Same look as v0.9.2, no transparency.
 v0.9.2: new knobs - wood rim, black skirt and a brushed/damped metal cap with
 a single pointer line. The rotating part is rendered once per size/colour into
 a cached image and only rotated when drawn; the light (vignette, cone sheen of

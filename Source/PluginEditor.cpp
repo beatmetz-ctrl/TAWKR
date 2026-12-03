@@ -221,6 +221,69 @@ RetroLookAndFeel::RetroLookAndFeel()
     setColour (juce::Label::textColourId, ink);
 }
 
+
+// v0.9.3: direct vector knob body (no cached image layer -- the cached ARGB layer
+// came out half transparent in the host). Wood rim, black skirt, muted metal cap,
+// one cream pointer (the only part that rotates).
+namespace
+{
+    void drawKnobBodyDirect (juce::Graphics& g, juce::Point<float> c, float r, float angle, juce::Colour tint)
+    {
+        const float rho = r - 0.5f;
+        const float rs = rho * 0.93f;
+        const float rc = rho * 0.58f;
+
+        juce::Path whole;
+        whole.addEllipse (c.x - rho, c.y - rho, 2.f * rho, 2.f * rho);
+
+        g.saveState();
+        g.reduceClipRegion (whole);
+
+        // wood rim: opaque walnut gradient + fine grain (static)
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a2010), c.x - rho, c.y,
+                                                 juce::Colour (0xff5a3319), c.x + rho, c.y, false));
+        g.fillEllipse (c.x - rho, c.y - rho, 2.f * rho, 2.f * rho);
+
+        juce::Random rnd (11);
+        for (int i = 0; i < 22; ++i)
+        {
+            const float x = c.x - rho + rnd.nextFloat() * 2.f * rho;
+            juce::Path p;
+            p.startNewSubPath (x, c.y - rho);
+            p.quadraticTo (x + (rnd.nextFloat() - 0.5f) * 5.f, c.y, x + (rnd.nextFloat() - 0.5f) * 4.f, c.y + rho);
+            g.setColour (rnd.nextBool() ? juce::Colour (0xff180b04).withAlpha (0.25f)
+                                        : juce::Colour (0xffa86a34).withAlpha (0.16f));
+            g.strokePath (p, juce::PathStrokeType (0.6f + rnd.nextFloat() * 0.8f));
+        }
+        g.restoreState();
+
+        // skirt
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff34302b), c.x - rs * 0.5f, c.y - rs * 0.6f,
+                                                 juce::Colour (0xff0e0d0b), c.x + rs * 0.7f, c.y + rs * 0.8f, false));
+        g.fillEllipse (c.x - rs, c.y - rs, 2.f * rs, 2.f * rs);
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.drawEllipse (c.x - rs, c.y - rs, 2.f * rs, 2.f * rs, 0.8f);
+
+        // cap
+        g.setColour (tint.interpolatedWith (juce::Colour (0xff9a968c), 0.28f).withMultipliedBrightness (0.92f));
+        g.fillEllipse (c.x - rc, c.y - rc, 2.f * rc, 2.f * rc);
+        g.setColour (juce::Colours::black.withAlpha (0.50f));
+        g.drawEllipse (c.x - rc + 0.5f, c.y - rc + 0.5f, 2.f * rc - 1.f, 2.f * rc - 1.f, 1.f);
+
+        // pointer (rotated)
+        juce::Path pointer;
+        pointer.startNewSubPath (c.x, c.y - rho * 0.68f);
+        pointer.lineTo          (c.x, c.y - rho * 0.88f);
+        const float w = juce::jmax (1.6f, rho * 0.115f);
+        const auto rot = juce::AffineTransform::rotation (angle, c.x, c.y);
+        g.setColour (juce::Colours::black.withAlpha (0.40f));
+        g.strokePath (pointer, juce::PathStrokeType (w + 0.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
+                      rot.translated (0.5f, 0.7f));
+        g.setColour (juce::Colour (0xffd8ceac));
+        g.strokePath (pointer, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), rot);
+    }
+}
+
 void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos,
                                          float startA, float endA, juce::Slider& slider)
 {
@@ -267,22 +330,7 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
     g.setColour (juce::Colours::black.withAlpha (0.35f));
     g.fillEllipse (c.x - r + 2.5f, c.y - r + 4.f, 2.f * r, 2.f * r);
 
-    // drehender Teil aus dem Cache (Groesse x Farbe), gedreht um den Knopfmittelpunkt
-    {
-        const float ps = juce::jmax (1.f, g.getInternalContext().getPhysicalPixelScaleFactor());
-        const float S  = 2.f * r;
-        const int   px = juce::jmax (8, (int) std::ceil (S * ps));
-        static std::map<std::pair<int, juce::uint32>, juce::Image> cache;
-        const auto key = std::make_pair (px, accent.getARGB());
-        auto it = cache.find (key);
-        if (it == cache.end())
-            it = cache.emplace (key, makeKnobLayer (px, S, accent)).first;
-        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-        g.drawImageTransformed (it->second,
-                                juce::AffineTransform::scale (S / (float) px)
-                                    .translated (c.x - S * 0.5f, c.y - S * 0.5f)
-                                    .rotated (angle, c.x, c.y));
-    }
+    drawKnobBodyDirect(g, c, r, angle, accent);
 
     // statisches Licht (dreht nicht mit): Vignette, Kegel-Glanz der gebuerstete Kappe, Glanzfleck
     g.setGradientFill (juce::ColourGradient (juce::Colours::transparentBlack, c.x - r * 0.2f, c.y - r * 0.25f,
