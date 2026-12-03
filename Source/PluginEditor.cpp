@@ -1,6 +1,7 @@
 ﻿#include "PluginEditor.h"
 #include "BinaryData.h"   // Campana.otf + BarlowSemiCondensed-SemiBold.ttf (TalkerData)
 #include <cmath>
+#include <map>
 
 using juce::Colour;
 using juce::Graphics;
@@ -160,6 +161,58 @@ namespace
 }
 
 //==============================================================================
+// v0.9.2: Knob = Holzrand + schwarzer Skirt + gedaempfte Metallkappe + ein Zeigerstrich.
+// Der drehende Teil wird pro Knob-Groesse/Farbe EINMAL in ein Bild gerendert und beim Zeichnen
+// nur gedreht; Licht (Vignette, Kegel-Glanz der Kappe) liegt statisch darueber und dreht nicht mit.
+namespace
+{
+    juce::Image makeKnobLayer (int px, float S, Colour tint)
+    {
+        juce::Image img (juce::Image::ARGB, px, px, true);
+        juce::Graphics g (img);
+        g.addTransform (juce::AffineTransform::scale ((float) px / S));
+
+        const float rho = S * 0.5f - 0.5f;
+        const juce::Point<float> c (S * 0.5f, S * 0.5f);
+        const float rs = rho * 0.93f;     // schwarzer Skirt
+        const float rc = rho * 0.58f;     // Metallkappe
+
+        juce::Path whole;
+        whole.addEllipse (c.x - rho, c.y - rho, 2.f * rho, 2.f * rho);
+        g.reduceClipRegion (whole);
+
+        // Holzrand (Walnuss wie die Seitenpanele), leicht nachgedunkelt
+        paintWood (g, juce::Rectangle<float> (c.x - rho, c.y - rho, 2.f * rho, 2.f * rho), 11);
+        g.setColour (juce::Colours::black.withAlpha (0.20f));
+        g.fillEllipse (c.x - rho, c.y - rho, 2.f * rho, 2.f * rho);
+
+        // Skirt: verblichenes Schwarz
+        g.setGradientFill (juce::ColourGradient (Colour (0xff34302b), c.x - rs * 0.5f, c.y - rs * 0.6f,
+                                                 Colour (0xff0e0d0b), c.x + rs * 0.7f, c.y + rs * 0.8f, false));
+        g.fillEllipse (c.x - rs, c.y - rs, 2.f * rs, 2.f * rs);
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.drawEllipse (c.x - rs, c.y - rs, 2.f * rs, 2.f * rs, 0.8f);
+
+        // Metallkappe: Farbe gedaempft (weniger Saettigung, etwas dunkler)
+        g.setColour (tint.interpolatedWith (Colour (0xff9a968c), 0.28f).withMultipliedBrightness (0.92f));
+        g.fillEllipse (c.x - rc, c.y - rc, 2.f * rc, 2.f * rc);
+        g.setColour (juce::Colours::black.withAlpha (0.50f));
+        g.drawEllipse (c.x - rc + 0.5f, c.y - rc + 0.5f, 2.f * rc - 1.f, 2.f * rc - 1.f, 1.f);
+
+        // Zeiger (zeigt im Layer nach oben, gedreht wird beim Zeichnen): vergilbtes Creme
+        juce::Path pointer;
+        pointer.startNewSubPath (c.x, c.y - rho * 0.68f);
+        pointer.lineTo          (c.x, c.y - rho * 0.88f);
+        const float w = juce::jmax (1.6f, rho * 0.115f);
+        g.setColour (juce::Colours::black.withAlpha (0.40f));
+        g.strokePath (pointer, juce::PathStrokeType (w + 0.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
+                      juce::AffineTransform::translation (0.5f, 0.7f));
+        g.setColour (Colour (0xffd8ceac));
+        g.strokePath (pointer, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        return img;
+    }
+}
+
 RetroLookAndFeel::RetroLookAndFeel()
 {
     setColour (juce::Slider::textBoxTextColourId, ink);
@@ -209,50 +262,59 @@ void RetroLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h
         }
     }
 
+    // v0.9.2 Knob: Holzrand + schwarzer Skirt + Metallkappe + ein Zeigerstrich.
+    // Weicher Schlagschatten
     g.setColour (juce::Colours::black.withAlpha (0.35f));
     g.fillEllipse (c.x - r + 2.5f, c.y - r + 4.f, 2.f * r, 2.f * r);
 
-    g.setGradientFill (juce::ColourGradient (Colour (0xff3a322b), c.x - r * 0.5f, c.y - r * 0.6f,
-                                             Colour (0xff0d0b09), c.x + r * 0.7f, c.y + r * 0.8f, false));
-    g.fillEllipse (c.x - r, c.y - r, 2.f * r, 2.f * r);
-
-    g.setColour (juce::Colours::white.withAlpha (0.09f));
-    for (int i = 0; i < 48; ++i)
+    // drehender Teil aus dem Cache (Groesse x Farbe), gedreht um den Knopfmittelpunkt
     {
-        const float a = twoPi * (float) i / 48.f;
-        const auto  dir = juce::Point<float> (std::sin (a), -std::cos (a));
-        g.drawLine (juce::Line<float> (c + dir * (r * 0.88f), c + dir * (r * 0.99f)), 1.4f);
+        const float ps = juce::jmax (1.f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        const float S  = 2.f * r;
+        const int   px = juce::jmax (8, (int) std::ceil (S * ps));
+        static std::map<std::pair<int, juce::uint32>, juce::Image> cache;
+        const auto key = std::make_pair (px, accent.getARGB());
+        auto it = cache.find (key);
+        if (it == cache.end())
+            it = cache.emplace (key, makeKnobLayer (px, S, accent)).first;
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImageTransformed (it->second,
+                                juce::AffineTransform::scale (S / (float) px)
+                                    .translated (c.x - S * 0.5f, c.y - S * 0.5f)
+                                    .rotated (angle, c.x, c.y));
     }
 
-    g.setColour (juce::Colours::white.withAlpha (0.18f));
-    g.drawEllipse (c.x - r + 0.5f, c.y - r + 0.5f, 2.f * r - 1.f, 2.f * r - 1.f, 1.f);
+    // statisches Licht (dreht nicht mit): Vignette, Kegel-Glanz der gebuerstete Kappe, Glanzfleck
+    g.setGradientFill (juce::ColourGradient (juce::Colours::transparentBlack, c.x - r * 0.2f, c.y - r * 0.25f,
+                                             juce::Colours::black.withAlpha (0.32f), c.x - r * 0.2f + r * 1.25f, c.y - r * 0.25f, true));
+    g.fillEllipse (c.x - r, c.y - r, 2.f * r, 2.f * r);
 
-    const float rf = r * 0.80f;
-    g.setGradientFill (juce::ColourGradient (Colour (0xff55493f), c.x - rf * 0.35f, c.y - rf * 0.4f,
-                                             Colour (0xff1a1511), c.x + rf * 0.8f, c.y + rf * 0.9f, true));
-    g.fillEllipse (c.x - rf, c.y - rf, 2.f * rf, 2.f * rf);
+    {
+        const float rc = r * 0.58f;
+        juce::Path cap;
+        cap.addEllipse (c.x - rc, c.y - rc, 2.f * rc, 2.f * rc);
+        g.saveState();
+        g.reduceClipRegion (cap);
+        const int W = 48;
+        for (int i = 0; i < W; ++i)
+        {
+            const float a0 = twoPi * (float) i / (float) W - 0.02f;
+            const float a1 = twoPi * (float) (i + 1) / (float) W + 0.02f;
+            const float v  = std::cos (0.5f * (a0 + a1) - 0.7f);
+            juce::Path wedge;
+            wedge.startNewSubPath (c);
+            wedge.lineTo (c + juce::Point<float> (std::sin (a0), -std::cos (a0)) * rc * 1.2f);
+            wedge.lineTo (c + juce::Point<float> (std::sin (a1), -std::cos (a1)) * rc * 1.2f);
+            wedge.closeSubPath();
+            g.setColour ((v > 0.f ? juce::Colours::white : juce::Colours::black).withAlpha (0.16f * std::abs (v)));
+            g.fillPath (wedge);
+        }
+        g.restoreState();
 
-    const float rc = r * 0.44f;   // farbiges Mittelkapell: helle Kante oben links, dunkle unten rechts
-    g.setGradientFill (juce::ColourGradient (accent.brighter (0.5f), c.x - rc * 0.6f, c.y - rc * 0.7f,
-                                             accent.darker (0.6f), c.x + rc * 0.7f, c.y + rc * 0.8f, false));
-    g.fillEllipse (c.x - rc, c.y - rc, 2.f * rc, 2.f * rc);
-    g.setColour (juce::Colours::black.withAlpha (0.55f));
-    g.drawEllipse (c.x - rc, c.y - rc, 2.f * rc, 2.f * rc, 1.2f);
-    g.setColour (juce::Colours::white.withAlpha (0.30f));
-    g.fillEllipse (c.x - rc * 0.55f, c.y - rc * 0.78f, rc * 0.8f, rc * 0.36f);
-
-    const auto dir = juce::Point<float> (std::sin (angle), -std::cos (angle));
-
-    juce::Path pointer;
-    pointer.startNewSubPath (c + dir * (r * 0.50f));
-    pointer.lineTo          (c + dir * (r * 0.90f));
-
-    g.setColour (juce::Colours::black.withAlpha (0.4f));
-    g.strokePath (pointer, juce::PathStrokeType (4.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
-                  juce::AffineTransform::translation (0.8f, 1.2f));
-
-    g.setColour (Colour (0xfff3ead0));   // creme Zeiger wie in Deal8
-    g.strokePath (pointer, juce::PathStrokeType (3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.20f), c.x - rc * 0.45f, c.y - rc * 0.55f,
+                                                 juce::Colours::transparentWhite, c.x - rc * 0.45f + rc * 0.6f, c.y - rc * 0.55f, true));
+        g.fillEllipse (c.x - rc * 0.85f, c.y - rc * 0.85f, rc * 0.9f, rc * 0.5f);
+    }
 }
 
 void RetroLookAndFeel::drawToggleButton (Graphics& g, juce::ToggleButton& b, bool highlighted, bool)
@@ -312,8 +374,21 @@ TalkerEditor::TalkerEditor (TalkerAudioProcessor& p)
 
         // v0.8.3: bunte deal8-Knobs -- jeder Regler eine eigene Akzentfarbe
         // (VOICE=Hellblau, SOURCE=Gelb, DRIVE=Rot, SAT=Lila, SIBILANTS=Teal, OUT=Silber)
-        static const Colour knobAccents[12] = { skyCol, mustardCol, redCol, purpleCol, tealCol, silverCol,
-                                                greenCol, limeCol, pinkCol, indigoCol, wineCol, mintCol };
+        // v0.9.2: Metall-Toene der Kappen (werden im Knob-Layer noch gedaempft), je Regler eine eigene Farbe
+        // zwoelf bewusst verschiedene Farbfamilien (kein Paar aus aehnlichen Toenen)
+        static const Colour knobAccents[12] = {
+            Colour (0xff69b9eb),   // VOICE             himmelblau
+            Colour (0xffecc43c),   // SOURCE            gelb
+            Colour (0xffc8372d),   // DRIVE             rot
+            Colour (0xff8c55c8),   // SAT               violett
+            Colour (0xff4e525c),   // SIBILANTS         graphit
+            Colour (0xffd6d8dc),   // OUT               silber
+            Colour (0xff32964b),   // CARRIER RELEASE   gruen
+            Colour (0xffe87e23),   // CARRIER GLIDE     orange
+            Colour (0xffd73c9b),   // TRANSIENT ATTACK  magenta
+            Colour (0xff2d3c96),   // TRANSIENT SUSTAIN marineblau
+            Colour (0xff8c5c3a),   // VOWEL             braun
+            Colour (0xff1eAAA0) }; // CHORUS DRY/WET    tuerkis
         k.slider.setColour (juce::Slider::thumbColourId, knobAccents[i]);
 
         k.label.setText (defs[i].name, juce::dontSendNotification);

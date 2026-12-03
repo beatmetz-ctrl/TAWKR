@@ -12,6 +12,7 @@ namespace
     constexpr float  kFixedFormant  = 0.f;
     constexpr float  kFixedDrive    = 0.0f;
     constexpr float  kFixedOutLpf   = 9000.f;   // ref keeps vowel air up to 8 kHz
+    constexpr int    kTestNote      = 21;       // v0.9.2: A0 (MIDI 21) fuer den Logo-Klick-Test
 }
 
 TalkerAudioProcessor::TalkerAudioProcessor()
@@ -198,14 +199,14 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // v0.9.1: Logo-Klick-Gimmick -- das eingebettete, gesprochene TAWKR-Sample
     // laeuft einmal durch die Voice-Kette, damit man den Carrier-Sound mit den
     // aktuellen Reglern direkt hoeren kann. Solange der Test laeuft, spielt das
-    // interne Synth einen fixen Ton (A2) darunter und die Voice-Eingabe kommt
+    // interne Synth einen fixen Ton (A0) darunter und die Voice-Eingabe kommt
     // aus dem Sample (30 ms Fades an/aus). Es werden keine Parameter veraendert
     // (INTERN/EXTERN, MONO, BYPASS bleiben unangetastet) -- nach dem Test ist
     // alles exakt wie vorher. Ein erneuter Klick startet den Test neu.
     if (testRequested.exchange (false) && ! testSample.empty())
     {
         testPos = 0;
-        saw.noteOn (45);   // A2 waehrend des Tests
+        saw.noteOn (kTestNote);   // A0 waehrend des Tests
     }
     const bool testActive = testPos >= 0;
 
@@ -268,13 +269,13 @@ void TalkerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
         // v0.9.1: waehrend des Logo-Tests ersetzt das Sample die Voice-Eingabe
         float voiceIn = (vL != nullptr ? 0.5f * (vL[s] + vR[s]) : 0.f);
-        if (testActive)
+        if (testPos >= 0)   // v0.9.2: pro Sample pruefen (testActive ist nur der Block-Stand) -> stoppt sicher nach einem Durchlauf
         {
             const int n = (int) testSample.size();
             if (testPos >= n)
             {
                 testPos = -1;
-                saw.noteOff (45);   // A2 wieder aus
+                saw.noteOff (kTestNote);   // A0 wieder aus
             }
             else
             {

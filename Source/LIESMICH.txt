@@ -1,10 +1,22 @@
-﻿TAWKR v0.9.1 - ein Sound (Nu Vo), deal8-CI, 12 Knopfreiber, Chorus, Campana/Barlow-Fonts
+﻿TAWKR v0.9.2 - ein Sound (Nu Vo), deal8-CI, 12 Knopfreiber, Chorus, Campana/Barlow-Fonts
 
 Drop-in: diese 6 Dateien in dein Source-Verzeichnis kopieren (ersetzen), plus
   Source/fonts/Campana.otf (TAWKR-Titel) plus
   Source/fonts/BarlowSemiCondensed-SemiBold.ttf (alles Uebrige), beide OFL, plus
   CMakeLists benoetigt juce_add_binary_data(TalkerData ...) + TalkerData-Link.
   Source/tawkr.wav: gesprochenes "TAWKR" (mono/44k1/16bit), wird ins Binary gebacken.
+
+NEU in 0.9.2
+  - Neues Knob-Design: Holzrand (Walnuss wie die Seitenpanele), schwarzer
+    Skirt, gedaempfte Metallkappe und ein einzelner Zeigerstrich. Der drehende
+    Teil wird pro Knob-Groesse/Farbe einmal in ein Bild gerendert (Cache) und
+    beim Zeichnen nur gedreht; Licht (Vignette, Kegel-Glanz der Kappe,
+    Glanzfleck) liegt statisch darueber und dreht nicht mit.
+  - Zwoelf bewusst verschiedene Metall-Farben der Kappen (je Regler eine eigene
+    Farbfamilie).
+  - Logo-Klick-Test: Ton jetzt A0 (MIDI 21, tieferer Robot-Grundton) statt A2.
+  - Carrier-Test stoppt zuverlaessig nach einem Durchlauf (prueft testPos pro
+    Sample statt nur einmal pro Block).
 
 NEU in 0.9.1
   - Header: Abstand Farb-Linie -> Meter-Box halbiert (10 px), und Logo +

@@ -128,7 +128,7 @@ public:
     // v0.9.1: Logo-Klick-Gimmick -- spielt das eingebettete, gesprochene
     // TAWKR-Sample einmal durch die Voice-Kette (Carrier-Test). Es werden keine
     // Parameter veraendert; solange der Test laeuft, spielt das interne Synth
-    // einen fixen Ton (A2) darunter.
+    // einen fixen Ton (A0) darunter.
     void requestVoiceTest() { testRequested.store (true, std::memory_order_release); }
 
 private:

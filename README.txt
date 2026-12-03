@@ -18,6 +18,12 @@ Defaults: VOICE/SOURCE/DRIVE/SAT = 1.0 (range to 1.3), SIBILANTS 0.5 = unity
 steady vowel top end rides slightly lower.
 UI fonts embedded: Campana (TAWKR title), Barlow SemiCondensed (the rest) -
 looks identical on every machine.
+v0.9.2: new knobs - wood rim, black skirt and a brushed/damped metal cap with
+a single pointer line. The rotating part is rendered once per size/colour into
+a cached image and only rotated when drawn; the light (vignette, cone sheen of
+the cap, highlight) sits on top and does not rotate. Twelve distinct metal
+accent colours (one family per knob). Logo-click test tone now A0 (deeper
+robot voice) and the test stops reliably after one pass (per-sample check).
 v0.9.1: header gap to the colour bar halved (10 px) and logo + meter box now
 share the exact same top edge (the title's ink top is measured via glyph
 metrics and aligned to the box). Small centered "MeatTheBeat" caption under the
