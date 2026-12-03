@@ -1,0 +1,22 @@
+# Cirrus CI — macOS-Build (GitHub-Actions-Mac-Runner sind für diesen Account gesperrt)
+# Baucht einmalige Freischaltung: https://cirrus-ci.com → mit GitHub anmelden → TAWKR aktivieren
+macos_task:
+  name: macOS Build (universal)
+  macos_instance:
+    image: ghcr.io/cirruslabs/macos-sonoma-xcode:latest
+  timeout_in: 60m
+
+  install_script:
+    - brew install cmake
+
+  configure_script:
+    - cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+  build_script:
+    - cmake --build build --config Release --parallel
+
+  artifacts:
+    - name: TalkerLPC-macOS-VST3
+      path: build/TalkerLPC_artefacts/Release/VST3/
+    - name: TalkerLPC-macOS-Standalone
+      path: build/TalkerLPC_artefacts/Release/Standalone/
